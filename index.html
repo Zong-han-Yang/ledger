@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>個人記帳</title>
+<meta name="theme-color" content="#f2672e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="記帳">
+<script src="https://accounts.google.com/gsi/client" async></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f2ed,#171412);--card:light-dark(#fff,#221e1b);--ink:light-dark(#2d2723,#f1ebe5);--mute:light-dark(#7d726a,#a99e95);--red:light-dark(#e2502c,#ff7d5e);--slate:light-dark(#11865f,#53d0a4);--acc:light-dark(#f2672e,#ff8a52);--peach:light-dark(#ffe7d6,#3a291e);--panel:light-dark(#f3ede6,#2b2521);--rule:light-dark(#eee6de,#332c27);--track:light-dark(#efe5dc,#3b332d);--shadow:0 2px 10px light-dark(rgb(120 80 40/.08),rgb(0 0 0/.3));--font:"Chiron GoRound TC","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font);overflow-x:clip;padding-bottom:calc(160px + env(safe-area-inset-bottom,0px))}
+h1,h2,h3{font-family:var(--font);font-weight:700;line-height:1.15;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--acc);font-weight:600}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,4vw,env(safe-area-inset-left,0px));padding-right:max(16px,4vw,env(safe-area-inset-right,0px))}
+.num{font-variant-numeric:tabular-nums}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+.in{color:var(--slate)}.out{color:var(--red)}
+[hidden]{display:none!important}
+
+header.top{background:var(--bg);position:sticky;top:0;z-index:15}
+header.top .wrap{display:flex;align-items:center;gap:10px;min-height:60px}
+.tab{width:36px;height:36px;border-radius:12px;background:var(--acc);color:#fff;display:grid;place-items:center;font:700 17px/1 var(--font);flex:none}
+header h1{font-size:21px}
+nav.main{display:flex;gap:4px;margin-left:auto}
+nav.main a{text-decoration:none;color:var(--mute);font-weight:600;padding:8px 14px;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:999px}
+nav.main a svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav.main a[aria-current]{color:var(--acc);background:var(--peach)}
+#sync{font-size:13px;color:var(--mute);margin-left:8px;white-space:nowrap}
+@media(max-width:899px){
+ nav.main{position:fixed;left:0;right:0;bottom:0;margin:0;gap:0;background:var(--card);box-shadow:0 -2px 12px light-dark(rgb(120 80 40/.1),rgb(0 0 0/.4));border-radius:20px 20px 0 0;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:20}
+ nav.main a{flex:1;flex-direction:column;gap:2px;font-size:12px;padding:6px 0;border-radius:14px;min-height:52px}
+ nav.main a[aria-current]{background:transparent}
+ nav.main a[aria-current] svg{background:var(--peach);border-radius:999px;width:44px;padding:0 12px;box-sizing:border-box}
+ #sync{margin-left:auto}
+}
+@media(min-width:900px){body{padding-bottom:60px}nav.main a svg{display:none}}
+
+.fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:21;background:var(--acc);color:#fff;border:0;border-radius:999px;font-weight:700;font-size:17px;padding:0 22px;min-height:56px;box-shadow:0 4px 12px light-dark(rgb(0 0 0/.18),rgb(0 0 0/.5));cursor:pointer}
+@media(min-width:900px){.fab{bottom:32px;right:32px}}
+
+.band{padding-block:clamp(14px,2.5vw,28px)}
+.hero{padding-bottom:0}
+#h-hero,#r-top{background:var(--peach);border-radius:24px;padding:20px clamp(18px,3vw,32px) 22px}
+#h-hero{width:calc(100% - 2*max(16px,4vw));max-width:1100px}
+.hero h2{font-size:clamp(26px,5vw,42px);margin:4px 0 16px}
+.kick{font-weight:600;color:var(--mute);font-size:15px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.figs>div{background:var(--card);border-radius:16px;padding:10px 12px}
+.figs b{display:block;font:700 clamp(19px,3.6vw,30px)/1.2 var(--font);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.figs span{font-size:14px;color:var(--mute)}
+.bar{height:10px;background:var(--track);position:relative;overflow:hidden;border-radius:999px}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--slate);border-radius:999px}
+.bar i.warn{background:var(--red)}
+.bar.thick{height:14px}
+#h-hero .bar,#r-top .bar{background:var(--card)}
+#h-hero .bar i:not(.warn){background:var(--acc)}
+.budget{margin-top:16px}
+.budget p{margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:15px}
+
+.grid{display:grid;gap:clamp(14px,2vw,22px);align-content:start}
+@media(min-width:900px){.grid.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+section{background:var(--card);border-radius:22px;padding:16px clamp(16px,2.4vw,22px) 10px;box-shadow:var(--shadow)}
+section h3{font-size:18px;padding-bottom:8px;margin-bottom:2px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+section h3 small{font:500 14px var(--font);color:var(--mute)}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.rows li:last-child{border-bottom:0}
+.rows li .grow{flex:1;min-width:0}
+.rows li .grow b{font-weight:600;display:block}
+.rows li .grow span{font-size:14px;color:var(--mute);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rows li .amt{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rows li.tap{cursor:pointer;border-radius:14px}
+.rows li.tap:hover{background:var(--panel);box-shadow:-8px 0 0 var(--panel),8px 0 0 var(--panel)}
+.ico{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:700;font-size:16px;color:#fff;background:var(--c,var(--acc))}
+.day{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);padding:16px 4px 6px;font-weight:600}
+.day+.rows{background:var(--card);border-radius:18px;padding:2px 14px;box-shadow:var(--shadow)}
+.tag{font-size:12px;font-weight:700;padding:3px 8px;background:var(--panel);color:var(--mute);white-space:nowrap;border-radius:999px}
+.empty{padding:20px 0;color:var(--mute)}
+.note{background:var(--panel);padding:12px 14px;font-size:15px;margin:12px 0;border-radius:14px}
+.note.warn{background:light-dark(#fde4dc,#3d221b)}
+
+.nw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.nw div{padding:10px 12px;background:var(--panel);border-radius:14px}
+.nw div:empty{display:none}
+.nw b{display:block;font:700 22px/1.25 var(--font);font-variant-numeric:tabular-nums}
+.nw span{font-size:14px;color:var(--mute)}
+.nw .key{background:var(--peach)}
+.nw .key b{color:var(--acc)}
+
+.goal{padding:14px 0;border-bottom:1px solid var(--rule)}
+.goal:last-child{border-bottom:0}
+.goal .gt{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.goal .gt b{font:700 18px var(--font)}
+.goal .gm{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:15px;margin-top:8px}
+.goal .btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.big-goal .gt b{font-size:22px}
+.formula{font-size:14px;color:var(--mute);margin-top:4px}
+
+.picker{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.picker b{font:700 20px var(--font);min-width:8em;text-align:center}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tools input,.tools select{flex:1 1 160px}
+
+.btn{white-space:nowrap;border:0;background:var(--panel);padding:0 18px;min-height:44px;font-weight:700;cursor:pointer;border-radius:999px}
+.btn.pri{background:var(--acc);color:#fff}
+.btn.ghost{background:var(--panel)}
+.btn.danger{color:var(--red)}
+.btn.sm{min-height:40px;padding:0 14px;font-size:15px}
+.icon{border:0;background:var(--card);box-shadow:var(--shadow);min-width:44px;min-height:44px;font-size:22px;cursor:pointer;border-radius:50%}
+input,select,textarea{font-size:16px;min-height:44px;padding:8px 12px;border:1px solid var(--rule);background:var(--card);border-radius:12px;width:100%}
+textarea{min-height:120px;font:13px/1.4 ui-monospace,Consolas,monospace}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+
+.cbars .r{display:grid;grid-template-columns:6.5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.cbars .r:last-child{border-bottom:0}
+.cbars .r .bar{height:12px}
+.cbars .r .lim{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
+.cbars .r small{display:block;color:var(--mute);font-size:13px}
+.trend .r{display:grid;grid-template-columns:5em minmax(0,1fr);gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule)}
+.trend .r:last-child{border-bottom:0}
+.trend .r .pair{display:grid;gap:3px}
+.trend .r .pair div{display:flex;align-items:center;gap:8px;font-size:13px}
+.trend .r .pair i{height:10px;display:block;flex:none;border-radius:999px}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--mute);margin:6px 0}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:50%}
+
+dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(520px,100vw);max-height:92dvh;overflow:auto;border-radius:24px}
+dialog::backdrop{background:rgb(40 25 15/.45)}
+@media(max-width:600px){dialog{margin:auto 0 0;width:100vw;max-width:100vw;border-radius:24px 24px 0 0}dialog form::before{content:"";display:block;width:40px;height:5px;border-radius:999px;background:var(--rule);margin:-8px auto 10px}}
+dialog form{padding:18px max(18px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px))}
+.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.sh h3{font-size:22px}
+.x{border:0;background:var(--panel);border-radius:50%;font-size:24px;min-width:40px;min-height:40px;cursor:pointer;color:var(--mute)}
+.fld{display:block;margin-bottom:12px}
+.fld>span{display:block;font-size:14px;color:var(--mute);font-weight:600;margin-bottom:4px}
+.fld.big input{font:700 32px/1.2 var(--font);min-height:62px;font-variant-numeric:tabular-nums;background:var(--panel);border-color:transparent;border-radius:16px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));background:var(--panel);border-radius:999px;padding:4px;margin-bottom:14px}
+.seg label{position:relative}
+.seg input,.chips input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:40px;font-weight:600;cursor:pointer;border-radius:999px;color:var(--mute)}
+.seg input:checked+span{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.seg input:focus-visible+span,.chips input:focus-visible+span{outline:3px solid var(--acc);outline-offset:-3px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chips label{position:relative}
+.chips span{display:flex;align-items:center;min-height:40px;padding:0 16px;background:var(--panel);border-radius:999px;cursor:pointer;font-size:15px}
+.chips input:checked+span{background:var(--acc);color:#fff;font-weight:700}
+.act{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.act .sp{flex:1}
+.err{color:var(--red);min-height:1.5em;margin:8px 0 0;font-size:15px}
+.chk{display:flex;gap:10px;align-items:center;margin-bottom:12px;min-height:44px}
+.chk input{width:22px;min-height:22px;accent-color:var(--acc)}
+.hint{font-size:14px;color:var(--mute);margin:-6px 0 12px}
+
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.thumbs div{position:relative;width:76px;height:76px;background:var(--panel);border-radius:14px}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in;border-radius:14px}
+.thumbs button{position:absolute;top:-8px;right:-8px;width:30px;height:30px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:18px;line-height:1;cursor:pointer}
+.addph{position:relative;display:inline-flex;align-items:center;cursor:pointer}
+.addph input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.addph:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.pic{font-size:12px;font-weight:700;padding:3px 8px;background:var(--panel);color:var(--mute);white-space:nowrap;border-radius:999px}
+#lb{width:min(960px,100vw);max-width:100vw;background:#000;margin:auto;border-radius:16px}
+#lb img{display:block;max-width:100%;max-height:84dvh;margin:0 auto}
+#lb .lbbar{display:flex;justify-content:flex-end;padding:6px}
+#lb .lbbar button{background:transparent;border:1px solid #fff;color:#fff;min-height:44px;padding:0 16px;font-weight:700;cursor:pointer;border-radius:999px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(156px + env(safe-area-inset-bottom,0px));z-index:40;background:var(--ink);color:var(--bg);padding:10px 12px 10px 18px;display:flex;gap:12px;align-items:center;max-width:calc(100vw - 32px);font-size:15px;border-radius:999px}
+#toast button{background:transparent;border:1px solid currentColor;color:inherit;min-height:36px;padding:0 12px;font-weight:700;cursor:pointer;border-radius:999px}
+@media(min-width:900px){#toast{bottom:32px}}
+.loading{padding:60px 0;text-align:center;color:var(--mute)}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+ <span class="tab" aria-hidden="true">記</span><h1>個人記帳</h1>
+ <span id="sync">連線中…</span>
+ <nav class="main" aria-label="主選單">
+  <a href="#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>總覽</a>
+  <a href="#list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>明細</a>
+  <a href="#report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-8M12 20V5M19 20v-5"/></svg>報表</a>
+  <a href="#goals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>目標</a>
+  <a href="#debts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>收付</a>
+  <a href="#setup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>設定</a>
+ </nav>
+</div></header>
+<main id="main"><div class="wrap loading">讀取資料中…</div></main>
+<button class="fab" id="fab" type="button">＋ 記一筆</button>
+<dialog id="sheet" aria-label="編輯"></dialog>
+<dialog id="lb" aria-label="照片"><div class="lbbar"><button type="button" id="lb-x">關閉</button></div><img id="lb-img" alt="照片"></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+{
+const NAMES={acc:'accounts',cat:'categories',tx:'tx',goal:'goals',glog:'goalLog',debt:'debts',recur:'recurring'};
+const S={acc:[],cat:[],tx:[],goal:[],glog:[],debt:[],recur:[]};
+const fresh={};
+let db=null,dl=null,assets=null,loaded=false,shellOf=null,month='';
+const $=s=>document.querySelector(s);
+const main=$('#main'),dlg=$('#sheet');
+const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const thisM=()=>today().slice(0,7);
+month=thisM();
+const shiftM=(m,k)=>{let[y,mo]=m.split('-').map(Number);mo+=k;while(mo<1){mo+=12;y--}while(mo>12){mo-=12;y++}return y+'-'+pad(mo)};
+const mLabel=m=>{const[y,mo]=m.split('-');return y+' 年 '+(+mo)+' 月'};
+const mIdx=m=>{const[y,mo]=m.split('-').map(Number);return y*12+mo-1};
+const dLabel=d=>{const[y,m,dd]=d.split('-').map(Number);const w='日一二三四五六'[new Date(y,m-1,dd).getDay()];return m+' 月 '+dd+' 日（'+w+'）'};
+const money=n=>{n=Math.round(+n||0);return(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US')};
+const num=v=>{const n=parseFloat(String(v).replace(/[,\s$，]/g,''));return isFinite(n)?n:NaN};
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem('acct.'+k);localStorage.setItem('acct.'+k,v)}catch(e){return null}};
+const byO=(a,b)=>(a.o??0)-(b.o??0)||String(a.name).localeCompare(String(b.name),'zh-Hant');
+const accs=all=>S.acc.filter(a=>all||!a.hidden).sort(byO);
+const cats=(kind,all)=>S.cat.filter(c=>c.kind===kind&&(all||!c.hidden)).sort(byO);
+const find=(k,id)=>S[k].find(x=>x.id===id);
+const accName=id=>find('acc',id)?.name||'（已刪除帳戶）';
+const catName=id=>find('cat',id)?.name||'未分類';
+const TYPE={cash:'現金',bank:'銀行',ewallet:'電子支付',card:'信用卡'};
+const KIND={out:'支出',in:'收入',xfer:'轉帳'};
+const MAXPH=5;
+async function shrink(file){
+ let src;
+ try{src=await createImageBitmap(file)}
+ catch(e){src=await new Promise((res,rej)=>{const i=new Image(),u=URL.createObjectURL(file);i.onload=()=>{URL.revokeObjectURL(u);res(i)};i.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('decode'))};i.src=u})}
+ const w=src.width,ht=src.height;if(!w||!ht)throw new Error('decode');
+ const k=Math.min(1,1600/Math.max(w,ht)),c=document.createElement('canvas');
+ c.width=Math.round(w*k);c.height=Math.round(ht*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+ return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('encode')),'image/jpeg',0.8));
+}
+function showPhoto(src){const lb=$('#lb');$('#lb-img').src=src;lb.showModal()}
+/* 照片欄（記一筆、收付共用）：html 放進視窗，視窗開啟後 bind()，儲存時 save(寫入函式) */
+function photoBox(existing,label){
+ const keep=[...(existing||[])],removed=[],adds=[];
+ const html=`<div class="fld"><span>${label}（最多 ${MAXPH} 張）</span>${assets?`<div class="thumbs" id="f-ph"></div><div class="tools" style="margin:0"><label class="btn pri sm addph">拍照<input type="file" id="f-cam" accept="image/*" capture="environment"></label><label class="btn ghost sm addph">從相簿選<input type="file" id="f-file" accept="image/*" multiple></label></div><p class="hint" style="margin:8px 0 0">照片存在你的個人 Google 雲端硬碟，請勿附上含公司案件或客戶資料的照片。</p>`:'<p class="hint" style="margin:0">尚未登入 Google，無法上傳照片。</p>'}</div>`;
+ function bind(){
+  if(!assets)return;
+  const box=$('#f-ph');
+  const drawPh=()=>{
+   box.innerHTML=[...keep.map((id,i)=>`<div><img data-fid="${h(id)}" alt="照片" data-k="${i}"><button type="button" data-rk="${i}" aria-label="移除照片">×</button></div>`),...adds.map((a,i)=>`<div><img src="${h(a.url)}" alt="新照片" data-a="${i}"><button type="button" data-ra="${i}" aria-label="移除照片">×</button></div>`)].join('');
+   loadImgs(box);
+  };
+  box.onclick=e=>{
+   const b=e.target.closest('button'),im=e.target.closest('img');
+   if(b?.dataset.rk!=null){removed.push(...keep.splice(+b.dataset.rk,1));drawPh()}
+   else if(b?.dataset.ra!=null){const[a]=adds.splice(+b.dataset.ra,1);URL.revokeObjectURL(a.url);drawPh()}
+   else if(im&&im.getAttribute('src'))showPhoto(im.getAttribute('src'));
+  };
+  $('#f-cam').onchange=$('#f-file').onchange=async e=>{
+   const files=[...e.target.files];e.target.value='';
+   for(const file of files){
+    if(keep.length+adds.length>=MAXPH){$('#serr').textContent=`最多 ${MAXPH} 張照片`;break}
+    try{const blob=await shrink(file);adds.push({blob,url:URL.createObjectURL(blob)});$('#serr').textContent=''}
+    catch(x){$('#serr').textContent='無法讀取這張照片（'+file.name+'），請改用 JPG 或 PNG。'}
+   }
+   drawPh();
+  };
+  dlg.addEventListener('close',()=>{for(const a of adds)URL.revokeObjectURL(a.url)},{once:true});
+  drawPh();
+ }
+ // 先上傳新照片再寫入資料；寫入失敗就刪掉剛上傳的。回傳新照片張數，上傳失敗回傳錯誤訊息字串
+ async function save(write){
+  const ids=[];
+  if(adds.length){
+   const sv=$('#s-save');
+   try{for(const a of adds){sv.textContent=`上傳照片 ${ids.length+1} / ${adds.length}`;const r=await assets.upload(a.blob);ids.push(r.id)}}
+   catch(e){for(const id of ids)assets.delete(id).catch(()=>{});sv.textContent='儲存';return '照片上傳失敗：'+(e?.message||e?.code||e)}
+   sv.textContent='儲存';
+  }
+  try{await write([...keep,...ids])}catch(e){for(const id of ids)assets.delete(id).catch(()=>{});throw e}
+  for(const id of removed)assets.delete(id).catch(()=>{});
+  for(const a of adds)URL.revokeObjectURL(a.url);
+  return ids.length;
+ }
+ return{html,bind,save};
+}
+const phNote=n=>n?`（${n} 張照片）`:'';
+
+function balances(skip){
+ const b={};for(const a of S.acc)b[a.id]=+a.init||0;
+ for(const t of S.tx){if(t.id===skip)continue;const a=+t.amt||0;
+  if(t.kind==='out')b[t.acc]=(b[t.acc]||0)-a;
+  else if(t.kind==='in')b[t.acc]=(b[t.acc]||0)+a;
+  else if(t.kind==='xfer'){b[t.acc]=(b[t.acc]||0)-a;b[t.to]=(b[t.to]||0)+a}
+  else if(t.kind==='loan')b[t.acc]=(b[t.acc]||0)+(t.flow==='in'?a:-a)}
+ return b;
+}
+/* 應收應付：借貸（loan）的錢進出帳戶用 kind:'loan' 紀錄，不算收支；init=借出/借入當下那筆，其餘為收付 */
+const DIR={ar:'應收',ap:'應付'};
+const debtPaid=id=>S.tx.reduce((s,t)=>t.debt===id&&!t.init?s+(+t.amt||0):s,0);
+function debtInfo(d){const amt=+d.amt||0,paid=debtPaid(d.id),left=Math.round((amt-paid)*100)/100;return{amt,paid,left,done:left<=0,late:left>0&&!!d.due&&d.due<today()}}
+function debtTotals(){const o={ar:0,ap:0};for(const d of S.debt){const i=debtInfo(d);if(i.left>0)o[d.dir]+=i.left}return o}
+const byDue=(a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||(a.date||'').localeCompare(b.date||'');
+function loanTitle(t,d){if(!d)return '借貸';return d.dir==='ar'?(t.init?'借出':'收回借款'):(t.init?'借入':'償還借款')}
+function stats(m){let inc=0,out=0;const by={};for(const t of S.tx){if(!t.date||t.date.slice(0,7)!==m)continue;const a=+t.amt||0;if(t.kind==='in')inc+=a;else if(t.kind==='out'){out+=a;by[t.cat]=(by[t.cat]||0)+a}}return{inc,out,by}}
+const goalSaved=id=>S.glog.reduce((s,g)=>g.goal===id?s+(+g.amt||0):s,0);
+const goalsSorted=()=>[...S.goal].sort((a,b)=>(a.prio??9)-(b.prio??9)||byO(a,b));
+function goalPlan(g){
+ const saved=goalSaved(g.id),target=+g.target||0,left=Math.max(target-saved,0);let months=null,per=null;
+ if(g.by&&/^\d{4}-\d{2}$/.test(g.by)){months=mIdx(g.by)-mIdx(thisM())+1;if(months>0)per=Math.ceil(left/months)}
+ return{saved,target,left,months,per,pct:target?Math.min(saved/target,1):0};
+}
+function worth(){
+ const b=balances();let assets=0,debt=0;
+ for(const a of S.acc){const v=b[a.id]||0;if(a.type==='card')debt+=v;else assets+=v}
+ const net=assets+debt,goals=S.goal.reduce((s,g)=>s+goalSaved(g.id),0);
+ return{b,assets,debt,net,goals,free:net-goals};
+}
+function avgOut(){let s=0,n=0;for(let k=1;k<=3;k++){const m=shiftM(thisM(),-k);if(S.tx.some(t=>t.date?.slice(0,7)===m)){s+=stats(m).out;n++}}return n?{avg:s/n,n}:null}
+
+/* ---------- 畫面 ---------- */
+const route=()=>{const v=location.hash.slice(1);return VIEWS[v]?v:'home'};
+function render(){
+ const v=route();
+ for(const a of document.querySelectorAll('nav.main a'))a.toggleAttribute('aria-current',a.hash==='#'+v);
+ if(!loaded)return;
+ if(shellOf!==v){main.innerHTML=VIEWS[v].shell();shellOf=v;VIEWS[v].bind?.()}
+ VIEWS[v].fill();
+}
+const picker=()=>`<div class="picker"><button class="icon" type="button" id="m-prev" aria-label="上個月">‹</button><b id="m-lab" class="num"></b><button class="icon" type="button" id="m-next" aria-label="下個月">›</button><button class="btn ghost sm" type="button" id="m-now">本月</button></div>`;
+function bindPicker(){
+ $('#m-prev').onclick=()=>{month=shiftM(month,-1);render()};
+ $('#m-next').onclick=()=>{month=shiftM(month,1);render()};
+ $('#m-now').onclick=()=>{month=thisM();render()};
+}
+/* 圓形小圖示：取名稱第一個字，顏色依 id 固定 */
+const PAL=['#d9541e','#a86a12','#0f7f5a','#2f6fb0','#b0467f','#6a5acd','#c0392b','#1f8a87'];
+const hue=s=>{let n=0;for(const c of String(s))n=(n*31+c.charCodeAt(0))|0;return PAL[Math.abs(n)%PAL.length]};
+const ico=(txt,c)=>`<span class="ico" style="--c:${c}" aria-hidden="true">${h([...String(txt||'?')][0])}</span>`;
+function txRow(t){
+ const isX=t.kind==='xfer',d=t.debt?find('debt',t.debt):null;
+ const title=isX?'轉帳':t.kind==='loan'?loanTitle(t,d):catName(t.cat);
+ const sub=(isX?accName(t.acc)+' → '+accName(t.to):accName(t.acc))+(d?' · '+d.who:'');
+ const io=t.kind==='loan'?t.flow:t.kind;
+ const amt=(io==='out'?'−':io==='in'?'+':'')+money(t.amt).replace('−','');
+ const ic=isX?ico('轉','#7d726a'):t.kind==='loan'?ico('借',hue('loan')):ico(title,hue(t.cat));
+ return `<li class="tap" data-tx="${h(t.id)}" tabindex="0">${ic}<div class="grow"><b>${h(title)}</b><span>${h(sub)}${t.note?' · '+h(t.note):''}</span></div>${t.rec?'<span class="pic">固定</span>':''}${t.photos?.length?`<span class="pic">照片 ${t.photos.length}</span>`:''}<span class="amt ${io==='out'?'out':io==='in'?'in':''}">${h(amt)}</span></li>`;
+}
+function bindTxRows(root){
+ const open=li=>{const t=li&&find('tx',li.dataset.tx);if(t)openTx(t)};
+ root.onclick=e=>open(e.target.closest('[data-tx]'));
+ root.onkeydown=e=>{if(e.key==='Enter')open(e.target.closest('[data-tx]'))};
+}
+function openTx(t){
+ if(!t.debt)return txSheet(t);
+ const d=find('debt',t.debt);
+ if(!d)return toast('找不到這筆紀錄對應的收付項目');
+ t.init?debtSheet(d):paySheet(d,t);
+}
+const sortTx=a=>[...a].sort((x,y)=>(y.date||'').localeCompare(x.date||'')||(y.ts||0)-(x.ts||0));
+
+function goalBlock(g,big){
+ const p=goalPlan(g);
+ let need;
+ if(!p.target)need='<span class="mute">尚未設定目標金額</span>';
+ else if(p.left<=0)need='<b class="in">已達成</b>';
+ else if(p.per!=null)need=`每月需存 <b>${money(p.per)}</b>`;
+ else if(p.months!=null)need='<b class="out">預計月份已過</b>';
+ else need='<span class="mute">設定預計年月後算出每月應存</span>';
+ let f=big&&p.per!=null&&p.left>0?`<p class="formula num">每月應存 = 尚差 ÷ 剩餘月數 = ${money(p.left)} ÷ ${p.months}（含本月）= ${money(p.per)}</p>`:'';
+ if(big&&p.per!=null&&p.left>0){
+  // 依順序先存滿前面的目標，再算這個目標從哪個月開始存
+  const gs=goalsSorted(),pre=gs.slice(0,gs.findIndex(x=>x.id===g.id)).filter(x=>goalPlan(x).left>0);
+  const E=pre.reduce((s,x)=>s+goalPlan(x).left,0);
+  if(E>0){const per=Math.ceil((E+p.left)/p.months),k=Math.ceil(E/per),names=pre.map(x=>x.name).join('、');
+   f+=`<p class="formula num">先存滿${h(names)}：每月共需存 = (前面尚差 + 本目標尚差) ÷ 剩餘月數 = (${money(E)} + ${money(p.left)}) ÷ ${p.months} = ${money(per)}；前 ${k} 個月存${h(names)}，${h(mLabel(shiftM(thisM(),k)))}起存${h(g.name)}</p>`}
+ }
+ return `<div class="goal${big?' big-goal':''}"><div class="gt"><b>${h(g.name)}</b><span class="num">${money(p.saved)} / ${p.target?money(p.target):'—'}</span></div>
+ <div class="bar thick"><i style="width:${(p.pct*100).toFixed(1)}%"></i></div>
+ <div class="gm"><span class="num">${Math.floor(p.pct*100)}%${g.by?' · 預計 '+h(mLabel(g.by)):''}</span><span class="num">${need}</span></div>${f}
+ ${big?`<div class="btns"><button class="btn pri sm" type="button" data-gdep="${h(g.id)}">存入 / 取出</button><button class="btn ghost sm" type="button" data-gedit="${h(g.id)}">編輯</button></div>`:''}</div>`;
+}
+
+const VIEWS={
+home:{
+ shell:()=>`<div class="hero band"><div class="wrap" id="h-hero"></div></div><div class="band"><div class="wrap grid two"><div class="grid"><section id="h-goals"></section><section id="h-recent"></section></div><div class="grid"><section id="h-worth"></section><section id="h-bud"></section></div></div></div>`,
+ bind(){bindTxRows($('#h-recent'))},
+ fill(){
+  const m=thisM(),st=stats(m),bc=cats('out').filter(c=>+c.budget>0),bud=bc.reduce((s,c)=>s+(+c.budget),0),bal=st.inc-st.out;
+  // 只拿有設預算的分類跟預算比，沒設預算的支出另列
+  const used=bc.reduce((s,c)=>s+(st.by[c.id]||0),0),unb=st.out-used;
+  let head;
+  if(bud){const left=bud-used;head=left>=0?`本月預算還剩 ${money(left)}`:`本月已超出預算 ${money(-left)}`}
+  else head=`本月結餘 ${money(bal)}`;
+  let budHtml='';
+  if(bud){const r=used/bud;budHtml=`<div class="budget"><p><span>有設預算的分類</span><span class="num">${money(used)} / ${money(bud)}（${Math.round(r*100)}%）</span></p><div class="bar thick"><i class="${r>=0.9?'warn':''}" style="width:${Math.min(r,1)*100}%"></i></div>${unb>0?`<p class="small mute" style="margin-top:6px"><span>未設預算的支出</span><span class="num">${money(unb)}</span></p>`:''}</div>`}
+  const fresh0=!S.tx.length&&S.acc.every(a=>!+a.init);
+  $('#h-hero').innerHTML=`<div class="kick">${h(mLabel(m))}</div><h2 class="num">${h(head)}</h2>
+   <div class="figs"><div><span>收入</span><b class="in">${money(st.inc)}</b></div><div><span>支出</span><b class="out">${money(st.out)}</b></div><div><span>結餘</span><b>${money(bal)}</b></div></div>${budHtml}
+   ${fresh0?`<p class="note">第一次使用：先到 <a href="#setup">設定</a> 填入各帳戶目前的餘額，再按「記一筆」開始記帳。</p>`:''}`;
+  const gs=goalsSorted();
+  $('#h-goals').innerHTML=`<h3>存錢目標 <small><a href="#goals">全部目標</a></small></h3>`+(gs.length?gs.map(g=>goalBlock(g)).join(''):`<p class="empty">還沒有目標，到 <a href="#goals">目標</a> 新增。</p>`);
+  const rec=sortTx(S.tx).slice(0,8);
+  $('#h-recent').innerHTML=`<h3>最近紀錄 <small><a href="#list">全部明細</a></small></h3>`+(rec.length?`<ul class="rows">${rec.map(txRow).join('')}</ul>`:`<p class="empty">還沒有紀錄。按「記一筆」開始。</p>`);
+  const w=worth(),dt=debtTotals();
+  $('#h-worth').innerHTML=`<h3>資產狀況</h3><div class="nw">
+   <div><span>現金與存款</span><b class="num">${money(w.assets)}</b></div><div><span>信用卡未繳</span><b class="num out">${money(-w.debt)}</b></div>
+   <div><span>淨資產</span><b class="num">${money(w.net)}</b></div><div><span>已存入目標</span><b class="num">${money(w.goals)}</b></div>
+   <div class="key"><span>可自由運用</span><b class="num">${money(w.free)}</b></div><div></div>
+   <div><span><a href="#debts">應收未收</a></span><b class="num in">${money(dt.ar)}</b></div><div><span><a href="#debts">應付未付</a></span><b class="num out">${money(dt.ap)}</b></div></div>
+   <ul class="rows">${accs().map(a=>`<li><div class="grow"><b>${h(a.name)}</b><span>${TYPE[a.type]||''}</span></div><span class="amt ${(w.b[a.id]||0)<0?'out':''}">${money(w.b[a.id]||0)}</span></li>`).join('')}</ul>`;
+  const warn=cats('out').filter(c=>+c.budget>0).map(c=>({c,u:(st.by[c.id]||0),r:(st.by[c.id]||0)/c.budget})).filter(x=>x.r>=0.8).sort((a,b)=>b.r-a.r);
+  $('#h-bud').innerHTML=`<h3>預算提醒</h3>`+(warn.length?`<ul class="rows">${warn.map(x=>`<li><div class="grow"><b>${h(x.c.name)}</b><span class="num">${money(x.u)} / ${money(x.c.budget)}</span></div><span class="amt ${x.r>=1?'out':''}">${Math.round(x.r*100)}%</span></li>`).join('')}</ul>`:`<p class="empty">${cats('out').some(c=>+c.budget>0)?'各分類都在預算的 80% 以內。':'尚未設定分類預算，可到 <a href="#setup">設定</a> 填入。'}</p>`);
+ }
+},
+list:{
+ shell:()=>`<div class="band"><div class="wrap">${picker()}<div class="tools"><input id="q" type="search" placeholder="搜尋分類、備註、帳戶" aria-label="搜尋"><select id="kf" aria-label="類型"><option value="">全部類型</option><option value="out">支出</option><option value="in">收入</option><option value="xfer">轉帳</option><option value="loan">借貸</option></select><select id="af" aria-label="帳戶"></select></div><p id="l-sum" class="mute small num"></p><div id="l-rows"></div></div></div>`,
+ bind(){bindPicker();bindTxRows($('#l-rows'));for(const id of['q','kf','af'])$('#'+id).oninput=()=>VIEWS.list.fill()},
+ fill(){
+  $('#m-lab').textContent=mLabel(month);
+  const af=$('#af'),cur=af.value;
+  const opts='<option value="">全部帳戶</option>'+accs(true).map(a=>`<option value="${h(a.id)}">${h(a.name)}</option>`).join('');
+  if(af.dataset.o!==opts){af.innerHTML=opts;af.dataset.o=opts;af.value=cur}
+  const q=$('#q').value.trim().toLowerCase(),kf=$('#kf').value,acc=af.value;
+  const list=sortTx(S.tx.filter(t=>t.date?.slice(0,7)===month&&(!kf||t.kind===kf)&&(!acc||t.acc===acc||t.to===acc)&&(!q||[t.note,catName(t.cat),find('debt',t.debt)?.who,accName(t.acc),t.to?accName(t.to):'',String(t.amt)].join(' ').toLowerCase().includes(q))));
+  let inc=0,out=0;for(const t of list){if(t.kind==='in')inc+=+t.amt;else if(t.kind==='out')out+=+t.amt}
+  $('#l-sum').textContent=`${list.length} 筆 · 收入 ${money(inc)} · 支出 ${money(out)}`;
+  if(!list.length){$('#l-rows').innerHTML=`<p class="empty">這個月${q||kf||acc?'沒有符合條件的紀錄':'還沒有紀錄'}。</p>`;return}
+  const days={};for(const t of list)(days[t.date]=days[t.date]||[]).push(t);
+  $('#l-rows').innerHTML=Object.keys(days).map(d=>{const o=days[d].reduce((s,t)=>s+(t.kind==='out'?+t.amt:0),0);return `<div class="day"><span>${h(dLabel(d))}</span><span class="num">${o?'支出 '+money(o):''}</span></div><ul class="rows">${days[d].map(txRow).join('')}</ul>`}).join('');
+ }
+},
+report:{
+ shell:()=>`<div class="hero band"><div class="wrap">${picker()}<div id="r-top"></div></div></div><div class="band"><div class="wrap grid two"><section id="r-cat"></section><section id="r-trend"></section></div></div>`,
+ bind(){bindPicker()},
+ fill(){
+  $('#m-lab').textContent=mLabel(month);
+  const st=stats(month),bal=st.inc-st.out,rate=st.inc>0&&bal>=0?bal/st.inc:null;
+  const head=rate!=null?`本月存下收入的 ${Math.round(rate*100)}%`:bal<0?`本月支出多於收入 ${money(-bal)}`:'本月尚無收支';
+  $('#r-top').innerHTML=`<h2 class="num" style="font-size:clamp(28px,5vw,44px);margin:8px 0 16px">${head}</h2>
+   <div class="figs"><div><span>收入</span><b class="in">${money(st.inc)}</b></div><div><span>支出</span><b class="out">${money(st.out)}</b></div><div><span>結餘</span><b>${money(bal)}</b></div></div>
+   ${rate!=null?`<p class="formula num">儲蓄率 = 結餘 ÷ 收入 = ${money(bal)} ÷ ${money(st.inc)} = ${Math.round(rate*100)}%</p>`:''}`;
+  const rows=Object.entries(st.by).map(([id,v])=>({id,v,c:find('cat',id)})).sort((a,b)=>b.v-a.v);
+  const max=Math.max(...rows.map(r=>Math.max(r.v,+r.c?.budget||0)),1);
+  $('#r-cat').innerHTML=`<h3>支出分類 <small>黑線 = 預算</small></h3>`+(rows.length?`<div class="cbars">${rows.map(r=>{const b=+r.c?.budget||0,over=b&&r.v>b;return `<div class="r"><span>${h(r.c?.name||'未分類')}<small>${st.out?Math.round(r.v/st.out*100):0}%</small></span><div class="bar"><i class="${over?'warn':''}" style="width:${r.v/max*100}%"></i>${b?`<span class="lim" style="left:calc(${b/max*100}% - 1px)"></span>`:''}</div><span class="num ${over?'out':''}">${money(r.v)}</span></div>`}).join('')}</div>`:`<p class="empty">這個月沒有支出紀錄。</p>`);
+  const first=S.tx.reduce((a,t)=>t.date&&(!a||t.date<a)?t.date:a,'').slice(0,7);
+  const ms=[];for(let k=5;k>=0;k--){const m=shiftM(month,-k);if(first&&m>=first)ms.push(m)}
+  if(!ms.length){$('#r-trend').innerHTML='<h3>近 6 個月收支</h3><p class="empty">這段期間還沒有紀錄。</p>';return}
+  const ss=ms.map(m=>({m,...stats(m)})),tm=Math.max(...ss.map(s=>Math.max(s.inc,s.out)),1);
+  $('#r-trend').innerHTML=`<h3>近 6 個月收支</h3><div class="legend"><span><i style="background:var(--slate)"></i>收入</span><span><i style="background:var(--red)"></i>支出</span></div><div class="trend">${ss.map(s=>{const[y,mo]=s.m.split('-');return `<div class="r"><span class="num">${y.slice(2)}/${+mo}</span><div class="pair"><div><i style="width:${s.inc/tm*70}%;background:var(--slate)"></i><span class="num">${money(s.inc)}</span></div><div><i style="width:${s.out/tm*70}%;background:var(--red)"></i><span class="num">${money(s.out)}</span></div></div></div>`}).join('')}</div>`;
+ }
+},
+goals:{
+ shell:()=>`<div class="band"><div class="wrap grid two"><section><h3>存錢目標 <small><button class="btn ghost sm" type="button" id="g-add">新增目標</button></small></h3><div id="g-list"></div></section><section><h3>可自由運用</h3><div id="g-free"></div><h3 style="margin-top:28px">存入紀錄</h3><div id="g-log"></div></section></div></div>`,
+ bind(){
+  $('#g-add').onclick=()=>goalSheet();
+  $('#g-list').onclick=e=>{const d=e.target.closest('[data-gdep]'),ed=e.target.closest('[data-gedit]');if(d)depSheet(find('goal',d.dataset.gdep));if(ed)goalSheet(find('goal',ed.dataset.gedit))};
+  $('#g-log').onclick=e=>{const b=e.target.closest('[data-gdel]');if(b){const g=find('glog',b.dataset.gdel);if(g)removeWithUndo('glog',g,'這筆存入紀錄')}};
+ },
+ fill(){
+  const gs=goalsSorted();
+  $('#g-list').innerHTML=(gs.length?`<p class="note">建議順序：先存滿緊急預備金，再存買車等其他目標。目標金額是從帳戶裡「標記」出來的，不會改變帳戶餘額。</p>`+gs.map(g=>goalBlock(g,true)).join(''):`<p class="empty">還沒有目標。按「新增目標」開始。</p>`);
+  const w=worth(),a=avgOut();
+  $('#g-free').innerHTML=`<div class="nw"><div><span>淨資產</span><b class="num">${money(w.net)}</b></div><div><span>已存入目標</span><b class="num">${money(w.goals)}</b></div><div class="key"><span>可自由運用</span><b class="num">${money(w.free)}</b></div><div><span>近 3 個月平均支出</span><b class="num">${a?money(a.avg):'—'}</b></div></div>
+   <p class="formula num">可自由運用 = 淨資產 − 已存入目標 = ${money(w.net)} − ${money(w.goals)} = ${money(w.free)}</p>
+   ${a?`<p class="formula num">緊急預備金建議 = 平均支出 × 6 = ${money(a.avg)} × 6 = ${money(a.avg*6)}（以 ${a.n} 個月資料計算）</p>`:`<p class="formula">記帳滿一個月後，這裡會算出緊急預備金的建議金額（平均支出 × 6）。</p>`}
+   ${w.free<0?`<p class="note warn">已存入目標的金額超過淨資產，請確認帳戶餘額或取出部分目標金額。</p>`:''}`;
+  const log=[...S.glog].sort((x,y)=>(y.date||'').localeCompare(x.date||'')||(y.ts||0)-(x.ts||0)).slice(0,20);
+  $('#g-log').innerHTML=log.length?`<ul class="rows">${log.map(l=>`<li><div class="grow"><b>${h(find('goal',l.goal)?.name||'（已刪除目標）')}</b><span>${h(l.date)}${l.note?' · '+h(l.note):''}</span></div><span class="amt ${l.amt<0?'out':'in'}">${l.amt<0?'−':'+'}${money(Math.abs(l.amt))}</span><button class="icon" type="button" data-gdel="${h(l.id)}" aria-label="刪除這筆">×</button></li>`).join('')}</ul>`:`<p class="empty">還沒有存入紀錄。</p>`;
+ }
+},
+debts:{
+ shell:()=>`<div class="band"><div class="wrap grid two"><div class="grid"><section id="d-ar"></section><section id="d-ap"></section></div><div class="grid"><section id="d-log"></section><section id="d-done"></section></div></div></div>`,
+ bind(){
+  for(const id of['d-ar','d-ap','d-done'])$('#'+id).onclick=e=>{
+   const add=e.target.closest('[data-dadd]'),pay=e.target.closest('[data-dpay]'),li=e.target.closest('[data-debt]');
+   if(add)debtSheet(null,add.dataset.dadd);else if(pay)paySheet(find('debt',pay.dataset.dpay));else if(li)debtSheet(find('debt',li.dataset.debt));
+  };
+  for(const id of['d-ar','d-ap','d-done'])$('#'+id).onkeydown=e=>{if(e.key==='Enter'&&e.target.matches('[data-debt]'))debtSheet(find('debt',e.target.dataset.debt))};
+  bindTxRows($('#d-log'));
+ },
+ fill(){
+  for(const dir of['ar','ap']){
+   const open=S.debt.filter(d=>d.dir===dir&&!debtInfo(d).done).sort(byDue),sum=open.reduce((s,d)=>s+debtInfo(d).left,0),verb=dir==='ar'?'收款':'付款';
+   $('#d-'+dir).innerHTML=`<h3>${DIR[dir]} <small><button class="btn ghost sm" type="button" data-dadd="${dir}">新增${DIR[dir]}</button></small></h3><p class="mute small num">${open.length} 筆 · 未${dir==='ar'?'收':'付'}合計 <b class="${dir==='ar'?'in':'out'}">${money(sum)}</b></p>`+
+    (open.length?`<ul class="rows">${open.map(d=>{const i=debtInfo(d);return `<li class="tap" data-debt="${h(d.id)}" tabindex="0">${ico(d.who,hue(d.who))}<div class="grow"><b>${h(d.who)}</b><span>${d.loan?'借貸':'款項'} ·${d.due?'到期 '+h(d.due):'發生 '+h(d.date)}${d.note?' · '+h(d.note):''}</span></div>${d.photos?.length?`<span class="pic">照片 ${d.photos.length}</span>`:''}${i.late?'<span class="tag" style="color:var(--red)">逾期</span>':''}<span class="amt num">${money(i.left)}${i.paid?`<small class="mute"> / ${money(i.amt)}</small>`:''}</span><button class="btn pri sm" type="button" data-dpay="${h(d.id)}">${verb}</button></li>`}).join('')}</ul>`:`<p class="empty">沒有未${dir==='ar'?'收':'付'}的項目。</p>`);
+  }
+  const log=sortTx(S.tx.filter(t=>t.debt)).slice(0,20);
+  $('#d-log').innerHTML=`<h3>收付紀錄 <small>最近 20 筆</small></h3>`+(log.length?`<ul class="rows">${log.map(txRow).join('')}</ul>`:`<p class="empty">還沒有收付紀錄。</p>`);
+  const done=S.debt.filter(d=>debtInfo(d).done).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,20);
+  $('#d-done').innerHTML=`<h3>已結清 <small>最近 20 筆</small></h3>`+(done.length?`<ul class="rows">${done.map(d=>`<li class="tap" data-debt="${h(d.id)}" tabindex="0">${ico(d.who,hue(d.who))}<div class="grow"><b>${h(d.who)}</b><span>${DIR[d.dir]} · ${d.loan?'借貸':'款項'} · ${h(d.date)}</span></div><span class="amt num mute">${money(d.amt)}</span></li>`).join('')}</ul>`:`<p class="empty">還沒有結清的項目。</p>`);
+ }
+},
+setup:{
+ shell:()=>`<div class="band"><div class="wrap grid two"><div class="grid"><section><h3>帳戶 <small><button class="btn ghost sm" type="button" id="s-addacc">新增帳戶</button></small></h3><div id="s-acc"></div></section><section><h3>備份</h3>
+  <p class="small mute">資料存在你的 Google 雲端硬碟「個人記帳」資料夾（記帳資料.json，照片在「照片」子資料夾），手機與電腦開啟或切回畫面時同步。建議每月下載一次備份。備份檔只記錄照片的編號，不含照片本身。</p>
+  <div class="tools"><button class="btn ghost" type="button" id="s-sync">立即同步</button><button class="btn ghost" type="button" id="s-out-g">登出 Google</button></div>
+  <div class="tools"><button class="btn pri" type="button" id="s-dl">下載備份檔</button><button class="btn ghost" type="button" id="s-copy">複製備份內容</button></div>
+  <textarea id="s-out" readonly hidden aria-label="備份內容"></textarea>
+  <p class="small mute" style="margin-top:16px">從備份還原：選擇備份檔，或把備份內容貼在下面。同一筆資料會以備份為準，現有的其他資料不會被刪除。</p>
+  <input type="file" id="s-file" accept=".json,application/json" aria-label="選擇備份檔">
+  <textarea id="s-in" placeholder="或貼上備份內容" aria-label="貼上備份內容" style="margin-top:8px"></textarea>
+  <div class="tools" style="margin-top:8px"><button class="btn ghost" type="button" id="s-check">檢查備份</button><button class="btn pri" type="button" id="s-go" hidden>確認還原</button></div><p id="s-msg" class="small"></p></section></div>
+  <div class="grid"><section><h3>每月固定收支 <small><button class="btn ghost sm" type="button" id="s-addrec">新增</button></small></h3><p class="small mute">每月到了指定日期，打開記帳時會自動記入，例如手機月租、保險、房租。</p><div id="s-rec"></div></section>
+  <section><h3>分類與每月預算 <small><button class="btn ghost sm" type="button" id="s-addcat">新增分類</button></small></h3><div id="s-cat"></div></section></div></div></div>`,
+ bind(){
+  $('#s-addacc').onclick=()=>accSheet();$('#s-addcat').onclick=()=>catSheet();$('#s-addrec').onclick=()=>recSheet();
+  $('#s-rec').onclick=e=>{const r=e.target.closest('[data-rec]');if(r)recSheet(find('recur',r.dataset.rec))};
+  $('#s-acc').onclick=e=>{const r=e.target.closest('[data-acc]');if(r)accSheet(find('acc',r.dataset.acc))};
+  $('#s-cat').onclick=e=>{const r=e.target.closest('[data-cat]');if(r)catSheet(find('cat',r.dataset.cat))};
+  $('#s-dl').onclick=downloadBackup;$('#s-copy').onclick=copyBackup;
+  $('#s-sync').onclick=()=>syncNow();$('#s-out-g').onclick=logout;
+  $('#s-file').onchange=async e=>{const f=e.target.files[0];if(f){$('#s-in').value=await f.text();checkImport()}};
+  $('#s-check').onclick=checkImport;$('#s-go').onclick=runImport;
+ },
+ fill(){
+  const b=balances();
+  $('#s-acc').innerHTML=S.acc.length?`<ul class="rows">${accs(true).map(a=>`<li class="tap" data-acc="${h(a.id)}" tabindex="0"><div class="grow"><b>${h(a.name)}</b><span>${TYPE[a.type]||''}${a.type==='card'?' · 起始未繳 '+money(Math.abs(+a.init||0)):' · 起始餘額 '+money(a.init)}</span></div>${a.hidden?'<span class="tag">停用</span>':''}<span class="amt">${money(b[a.id]||0)}</span></li>`).join('')}</ul>`:`<p class="empty">還沒有帳戶。按「新增帳戶」開始。</p>`;
+  const sec=(k,t)=>{const cs=cats(k,true);return `<p class="kick" style="margin:14px 0 0">${t}${k==='out'?' · 預算合計 '+money(cs.filter(c=>!c.hidden).reduce((s,c)=>s+(+c.budget||0),0)):''}</p>`+(cs.length?`<ul class="rows">${cs.map(c=>`<li class="tap" data-cat="${h(c.id)}" tabindex="0"><div class="grow"><b>${h(c.name)}</b></div>${c.hidden?'<span class="tag">停用</span>':''}${k==='out'?`<span class="amt num">${+c.budget?money(c.budget)+' / 月':'<span class="mute">未設預算</span>'}</span>`:''}</li>`).join('')}</ul>`:'<p class="empty">尚無分類</p>')};
+  $('#s-cat').innerHTML=sec('out','支出分類')+sec('in','收入分類');
+  const rs=[...S.recur].sort((a,b)=>(a.day||0)-(b.day||0));
+  $('#s-rec').innerHTML=rs.length?`<ul class="rows">${rs.map(r=>`<li class="tap" data-rec="${h(r.id)}" tabindex="0"><div class="grow"><b>${h(r.note||(r.kind==='xfer'?'轉帳':catName(r.cat)))}</b><span>每月 ${+r.day} 日 · ${h(r.kind==='xfer'?accName(r.acc)+' → '+accName(r.to):accName(r.acc))}</span></div>${r.paused?'<span class="tag">暫停</span>':''}<span class="amt ${r.kind==='out'?'out':r.kind==='in'?'in':''}">${money(r.amt)}</span></li>`).join('')}</ul>`:'<p class="empty">還沒有固定收支。</p>';
+ }
+}
+};
+
+/* ---------- 編輯視窗 ---------- */
+function errMsg(e){const c=e?.code;if(c==='quota_exceeded')return '資料庫空間已滿，請刪除部分舊資料後再試。';if(c==='invalid_argument')return '沒有寫入權限，或資料格式不正確。';return '儲存失敗（'+(c||e?.message||e)+'），請稍後再試。'}
+function openSheet(title,body,onSave,extra){
+ dlg.innerHTML=`<form id="sf" novalidate><div class="sh"><h3>${h(title)}</h3><button type="button" class="x" data-close aria-label="關閉">×</button></div>${body}<p class="err" id="serr" role="alert"></p><div class="act">${extra||''}<span class="sp"></span><button type="button" class="btn ghost" data-close>取消</button><button class="btn pri" type="submit" id="s-save">儲存</button></div></form>`;
+ const f=$('#sf');
+ f.onsubmit=async e=>{e.preventDefault();const sv=$('#s-save');if(sv.disabled)return;sv.disabled=true;let err;try{err=await onSave(f)}catch(x){err=errMsg(x)}sv.disabled=false;if(err){$('#serr').textContent=err;return}dlg.close()};
+ for(const b of dlg.querySelectorAll('[data-close]'))b.onclick=()=>dlg.close();
+ dlg.showModal();
+ return f;
+}
+const need=()=>{if(!db){toast('尚未登入 Google，請先登入。');return false}return true};
+async function put(k,id,data){const c=db.collection(NAMES[k]);const ref=id?c.doc(id):c.doc();await ref.set(data);return ref.id}
+async function removeWithUndo(k,item,label,more=[]){
+ const all=[[k,item],...more];
+ try{for(const[kk,it]of all)await db.collection(NAMES[kk]).doc(it.id).delete()}catch(e){toast(errMsg(e));return}
+ toast(label+'已刪除','復原',async()=>{try{for(const[kk,{id,...data}]of all)await put(kk,id,data);toast('已復原')}catch(e){toast(errMsg(e))}});
+}
+const opt=(v,t,sel)=>`<option value="${h(v)}"${v===sel?' selected':''}>${h(t)}</option>`;
+
+function txSheet(t){
+ if(!need())return;
+ if(!accs().length){toast('請先到設定新增帳戶');location.hash='setup';return}
+ let kind=t?.kind||'out';
+ const accOpts=sel=>accs(true).filter(a=>!a.hidden||a.id===sel).map(a=>opt(a.id,a.name,sel)).join('');
+ const last=ls('lastAcc'),acc0=t?.acc||(find('acc',last)&&!find('acc',last).hidden?last:accs()[0].id);
+ const to0=t?.to||accs().find(a=>a.id!==acc0)?.id||'';
+ const ph=photoBox(t?.photos,'照片（收據、發票）');let warned='';
+ const body=`<div class="seg" role="radiogroup" aria-label="類型">${['out','in','xfer'].map(k=>`<label><input type="radio" name="kind" value="${k}"${k===kind?' checked':''}><span>${KIND[k]}</span></label>`).join('')}${t?'':'<label><input type="radio" name="kind" value="debt"><span>收付</span></label>'}</div>
+ <label class="fld big"><span>金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${t?h(t.amt):''}" placeholder="0"></label>
+ <div id="f-cats" class="chips" role="radiogroup" aria-label="分類"></div>
+ <div class="row2"><label class="fld"><span id="l-acc">帳戶</span><select id="f-acc">${accOpts(acc0)}</select></label><label class="fld" id="w-to"><span>轉入帳戶</span><select id="f-to">${accOpts(to0)}</select></label></div>
+ <div class="row2"><label class="fld"><span>日期</span><input type="date" id="f-date" value="${h(t?.date||today())}"></label><label class="fld"><span>備註</span><input id="f-note" value="${h(t?.note||'')}" maxlength="80" autocomplete="off"></label></div>
+ ${ph.html}`;
+ const f=openSheet(t?'編輯紀錄':'記一筆',body,async()=>{
+  const amt=Math.round(num($('#f-amt').value)*100)/100;if(!(amt>0))return '請輸入大於 0 的金額';
+  const acc=$('#f-acc').value,to=$('#f-to').value,date=$('#f-date').value;
+  const cat=dlg.querySelector('input[name=cat]:checked')?.value||null;
+  if(kind!=='xfer'&&!cat)return '請選擇分類';
+  if(kind==='xfer'&&to===acc)return '轉出和轉入帳戶不能相同';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return '請選擇日期';
+  const src=find('acc',acc);
+  if(kind!=='in'&&src&&src.type!=='card'){
+   const after=(balances(t?.id)[acc]||0)-amt,key=acc+'|'+amt;
+   if(after<0&&warned!==key){warned=key;return `存下後「${src.name}」餘額會變成 ${money(after)}，可能選錯帳戶或漏記提款、儲值。確定沒錯請再按一次儲存。`}
+  }
+  const n=await ph.save(photos=>put('tx',t?.id,{kind,amt,acc,to:kind==='xfer'?to:null,cat:kind==='xfer'?null:cat,date,note:$('#f-note').value.trim(),photos,ts:t?.ts||Date.now()}));
+  if(typeof n==='string')return n;
+  ls('lastAcc',acc);toast((t?'已更新 ':'已記下 ')+KIND[kind]+' '+money(amt)+phNote(n));
+ },t?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
+ const draw=()=>{
+  const box=$('#f-cats');
+  if(kind==='xfer')box.innerHTML='<p class="hint" style="margin:0">轉帳不算收入或支出。繳信用卡費請用「轉帳」：從銀行轉到信用卡。</p>';
+  else{const cs=cats(kind,true).filter(c=>!c.hidden||c.id===t?.cat);const sel=t?.kind===kind&&cs.some(c=>c.id===t.cat)?t.cat:'';
+   box.innerHTML=cs.length?cs.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===sel?' checked':''}><span>${h(c.name)}</span></label>`).join(''):'<p class="hint" style="margin:0">尚無分類，請到設定新增。</p>'}
+  $('#w-to').hidden=kind!=='xfer';$('#l-acc').textContent=kind==='xfer'?'轉出帳戶':'帳戶';
+ };
+ for(const r of f.querySelectorAll('input[name=kind]'))r.onchange=()=>{if(r.value==='debt'){dlg.close();return debtPicker()}kind=r.value;draw()};
+ draw();
+ ph.bind();
+ if(t)$('#f-del').onclick=()=>{dlg.close();removeWithUndo('tx',t,'這筆紀錄')};
+ else setTimeout(()=>$('#f-amt')?.focus(),60);
+}
+
+function accSheet(a){
+ if(!need())return;
+ const type=a?.type||'bank';
+ const body=`<label class="fld"><span>名稱</span><input id="f-name" value="${h(a?.name||'')}" maxlength="30" autocomplete="off"></label>
+ <label class="fld"><span>種類</span><select id="f-type">${Object.entries(TYPE).map(([k,v])=>opt(k,v,type)).join('')}</select></label>
+ <label class="fld"><span id="l-init">起始餘額</span><input id="f-init" inputmode="decimal" value="${a?h(Math.abs(+a.init||0)):''}" placeholder="0"></label>
+ <p class="hint" id="h-init"></p>
+ ${a?`<label class="chk"><input type="checkbox" id="f-hide"${a.hidden?' checked':''}><span>停用（記帳時不顯示，舊紀錄保留）</span></label>`:''}`;
+ const f=openSheet(a?'編輯帳戶':'新增帳戶',body,async()=>{
+  const name=$('#f-name').value.trim();if(!name)return '請輸入名稱';
+  const ty=$('#f-type').value;let init=$('#f-init').value.trim()===''?0:num($('#f-init').value);if(isNaN(init))return '金額格式不正確';
+  if(ty==='card')init=-Math.abs(init);
+  await put('acc',a?.id,{name,type:ty,init,o:a?.o??Date.now(),hidden:!!$('#f-hide')?.checked});toast('帳戶已儲存');
+ },a?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
+ const sync=()=>{const c=$('#f-type').value==='card';$('#l-init').textContent=c?'起始未繳卡費':'起始餘額';$('#h-init').textContent=c?'開始記帳那天這張卡已刷但還沒繳的金額，沒有就填 0。':'開始記帳那天這個帳戶裡的錢。'};
+ $('#f-type').onchange=sync;sync();
+ if(a)$('#f-del').onclick=()=>{if(S.tx.some(t=>t.acc===a.id||t.to===a.id)){$('#serr').textContent='已有紀錄使用這個帳戶，不能刪除；可改勾「停用」。';return}dlg.close();removeWithUndo('acc',a,'帳戶')};
+}
+
+function catSheet(c){
+ if(!need())return;
+ const kind=c?.kind||'out';
+ const body=`<label class="fld"><span>名稱</span><input id="f-name" value="${h(c?.name||'')}" maxlength="20" autocomplete="off"></label>
+ ${c?'':`<div class="seg" role="radiogroup" aria-label="類型"><label><input type="radio" name="ck" value="out" checked><span>支出分類</span></label><label><input type="radio" name="ck" value="in"><span>收入分類</span></label></div>`}
+ <label class="fld" id="w-bud"><span>每月預算（不設就留空）</span><input id="f-bud" inputmode="decimal" value="${+c?.budget?h(c.budget):''}" placeholder="0"></label>
+ ${c?`<label class="chk"><input type="checkbox" id="f-hide"${c.hidden?' checked':''}><span>停用（記帳時不顯示，舊紀錄保留）</span></label>`:''}`;
+ const f=openSheet(c?'編輯分類':'新增分類',body,async()=>{
+  const name=$('#f-name').value.trim();if(!name)return '請輸入名稱';
+  const k=c?c.kind:dlg.querySelector('input[name=ck]:checked').value;
+  const bv=$('#f-bud').value.trim();const budget=k==='out'&&bv?num(bv):0;if(isNaN(budget)||budget<0)return '預算格式不正確';
+  await put('cat',c?.id,{name,kind:k,budget,o:c?.o??Date.now(),hidden:!!$('#f-hide')?.checked});toast('分類已儲存');
+ },c?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
+ const sync=()=>{const k=c?c.kind:dlg.querySelector('input[name=ck]:checked').value;$('#w-bud').hidden=k!=='out'};
+ for(const r of f.querySelectorAll('input[name=ck]'))r.onchange=sync;sync();
+ if(c)$('#f-del').onclick=()=>{if(S.tx.some(t=>t.cat===c.id)){$('#serr').textContent='已有紀錄使用這個分類，不能刪除；可改勾「停用」。';return}dlg.close();removeWithUndo('cat',c,'分類')};
+}
+
+function recSheet(r){
+ if(!need())return;
+ if(!accs().length){toast('請先新增帳戶');return}
+ let kind=r?.kind||'out';
+ const accOpts=sel=>accs(true).filter(a=>!a.hidden||a.id===sel).map(a=>opt(a.id,a.name,sel)).join('');
+ const acc0=r?.acc||accs()[0].id,to0=r?.to||accs().find(a=>a.id!==acc0)?.id||'';
+ const body=`<div class="seg" role="radiogroup" aria-label="類型">${['out','in','xfer'].map(k=>`<label><input type="radio" name="kind" value="${k}"${k===kind?' checked':''}><span>${KIND[k]}</span></label>`).join('')}</div>
+ <label class="fld big"><span>每月金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${r?h(r.amt):''}" placeholder="0"></label>
+ <div id="f-cats" class="chips" role="radiogroup" aria-label="分類"></div>
+ <div class="row2"><label class="fld"><span id="l-acc">帳戶</span><select id="f-acc">${accOpts(acc0)}</select></label><label class="fld" id="w-to"><span>轉入帳戶</span><select id="f-to">${accOpts(to0)}</select></label></div>
+ <div class="row2"><label class="fld"><span>每月幾號（1～28）</span><input id="f-day" inputmode="numeric" value="${h(r?.day||'')}" placeholder="5"></label><label class="fld"><span>從哪個月開始</span><input type="month" id="f-from" value="${h(r?.from||thisM())}"></label></div>
+ <label class="fld"><span>名稱（顯示在備註）</span><input id="f-note" value="${h(r?.note||'')}" maxlength="40" autocomplete="off" placeholder="例：手機月租"></label>
+ ${r?`<label class="chk"><input type="checkbox" id="f-pause"${r.paused?' checked':''}><span>暫停（不再自動記入，已記的保留）</span></label>`:''}
+ <p class="hint">已經自動記入的紀錄不會因為修改這裡而改變；要改請到明細改那一筆。</p>`;
+ const f=openSheet(r?'編輯固定收支':'新增固定收支',body,async()=>{
+  const amt=Math.round(num($('#f-amt').value)*100)/100;if(!(amt>0))return '請輸入大於 0 的金額';
+  const acc=$('#f-acc').value,to=$('#f-to').value,day=parseInt($('#f-day').value,10),from=$('#f-from').value;
+  const cat=dlg.querySelector('input[name=cat]:checked')?.value||null;
+  if(kind!=='xfer'&&!cat)return '請選擇分類';
+  if(kind==='xfer'&&to===acc)return '轉出和轉入帳戶不能相同';
+  if(!(day>=1&&day<=28))return '日期請填 1 到 28';
+  if(!/^\d{4}-\d{2}$/.test(from))return '請選擇開始月份';
+  // 改了開始月份就從新的月份重算；其他修改保留已記入的進度
+  const last=r&&r.from===from?r.last||null:null;
+  await put('recur',r?.id,{kind,amt,acc,to:kind==='xfer'?to:null,cat:kind==='xfer'?null:cat,day,from,note:$('#f-note').value.trim(),paused:!!$('#f-pause')?.checked,last,o:r?.o??Date.now()});
+  recFail=false;toast('固定收支已儲存');
+ },r?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
+ const draw=()=>{
+  const box=$('#f-cats');
+  if(kind==='xfer')box.innerHTML='<p class="hint" style="margin:0">例如每月從薪轉戶轉到儲蓄帳戶。</p>';
+  else{const cs=cats(kind,true).filter(c=>!c.hidden||c.id===r?.cat);const sel=r?.kind===kind&&cs.some(c=>c.id===r.cat)?r.cat:'';
+   box.innerHTML=cs.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===sel?' checked':''}><span>${h(c.name)}</span></label>`).join('')}
+  $('#w-to').hidden=kind!=='xfer';$('#l-acc').textContent=kind==='xfer'?'轉出帳戶':'帳戶';
+ };
+ for(const x of f.querySelectorAll('input[name=kind]'))x.onchange=()=>{kind=x.value;draw()};
+ draw();
+ if(r)$('#f-del').onclick=()=>{dlg.close();removeWithUndo('recur',r,'固定收支')};
+}
+
+// 每次資料更新都檢查一次；已記到最新月份時不會寫入任何東西
+let recBusy=false,recAgain=false,recFail=false;const recSeen={};
+async function runRecurring(){
+ if(recFail||!db||!fresh.tx||!fresh.recur)return;
+ if(recBusy){recAgain=true;return}
+ recBusy=true;try{await recurOnce()}finally{recBusy=false}
+ if(recAgain){recAgain=false;runRecurring()}
+}
+async function recurOnce(){
+ const now=today(),cm=now.slice(0,7),dd=+now.slice(8);let n=0;
+ try{
+  for(const r of S.recur){
+   if(r.paused||!r.from||!(r.day>=1))continue;
+   // recSeen 補上剛寫入、快照還沒回來的進度，避免重複記入
+   const prev=[r.last,recSeen[r.id+'|'+r.from]].filter(Boolean).sort().pop()||null;
+   let m=prev?shiftM(prev,1):r.from,last=prev,guard=0;
+   while(guard++<36&&(mIdx(m)<mIdx(cm)||(m===cm&&dd>=r.day))){
+    // 固定 id：兩台裝置同時打開也只會有一筆
+    await db.collection('tx').doc('r-'+r.id+'-'+m).set({kind:r.kind,amt:r.amt,acc:r.acc,to:r.kind==='xfer'?r.to:null,cat:r.kind==='xfer'?null:r.cat,date:m+'-'+pad(r.day),note:r.note||'',rec:r.id,photos:[],ts:Date.now()});
+    n++;last=m;m=shiftM(m,1);
+   }
+   if(last!==(r.last||null)){recSeen[r.id+'|'+r.from]=last;await db.collection(NAMES.recur).doc(r.id).update({last})}
+  }
+ }catch(e){toast('自動記入固定收支失敗：'+errMsg(e));recFail=true;return}
+ if(n)toast(`已自動記入 ${n} 筆固定收支`);
+}
+
+function goalSheet(g){
+ if(!need())return;
+ const a=avgOut();
+ const body=`<label class="fld"><span>名稱</span><input id="f-name" value="${h(g?.name||'')}" maxlength="30" autocomplete="off"></label>
+ <label class="fld"><span>目標金額</span><input id="f-tgt" inputmode="decimal" value="${+g?.target?h(g.target):''}" placeholder="0"></label>
+ ${a?`<p class="hint num">參考：緊急預備金建議 = 近期平均支出 ${money(a.avg)} × 6 = ${money(a.avg*6)}</p>`:''}
+ <div class="row2"><label class="fld"><span>預計達成年月</span><input type="month" id="f-by" value="${h(g?.by||'')}"></label><label class="fld"><span>順序（1 最優先）</span><input id="f-prio" inputmode="numeric" value="${h(g?.prio??(S.goal.length+1))}"></label></div>`;
+ openSheet(g?'編輯目標':'新增目標',body,async()=>{
+  const name=$('#f-name').value.trim();if(!name)return '請輸入名稱';
+  const tv=$('#f-tgt').value.trim();const target=tv?num(tv):0;if(isNaN(target)||target<0)return '目標金額格式不正確';
+  const by=$('#f-by').value;if(by&&!/^\d{4}-\d{2}$/.test(by))return '年月格式請用 2031-12';
+  const prio=parseInt($('#f-prio').value,10)||9;
+  await put('goal',g?.id,{name,target,by:by||null,prio,o:g?.o??Date.now()});toast('目標已儲存');
+ },g?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
+ if(g)$('#f-del').onclick=()=>{dlg.close();removeWithUndo('goal',g,'目標')};
+}
+
+function depSheet(g){
+ if(!need()||!g)return;
+ const p=goalPlan(g),w=worth();let dir=1;
+ const body=`<div class="seg" role="radiogroup" aria-label="方向"><label><input type="radio" name="dir" value="1" checked><span>存入</span></label><label><input type="radio" name="dir" value="-1"><span>取出</span></label></div>
+ <label class="fld big"><span>金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" placeholder="0" value="${p.per&&p.left>0?h(p.per):''}"></label>
+ <p class="hint num">目前已存 ${money(p.saved)} · 可自由運用 ${money(w.free)}</p>
+ <div class="row2"><label class="fld"><span>日期</span><input type="date" id="f-date" value="${today()}"></label><label class="fld"><span>備註</span><input id="f-note" maxlength="60" autocomplete="off"></label></div>`;
+ const f=openSheet(g.name,body,async()=>{
+  const amt=Math.round(num($('#f-amt').value)*100)/100;if(!(amt>0))return '請輸入大於 0 的金額';
+  if(dir<0&&amt>p.saved)return '取出金額超過目前已存的 '+money(p.saved);
+  const date=$('#f-date').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return '請選擇日期';
+  await put('glog',null,{goal:g.id,amt:dir*amt,date,note:$('#f-note').value.trim(),ts:Date.now()});
+  toast((dir>0?'已存入 ':'已取出 ')+money(amt));
+ });
+ for(const r of f.querySelectorAll('input[name=dir]'))r.onchange=()=>{dir=+r.value};
+}
+
+const accChoices=sel=>accs(true).filter(a=>!a.hidden||a.id===sel).map(a=>opt(a.id,a.name,sel)).join('');
+const lastAcc=()=>{const l=find('acc',ls('lastAcc'));return l&&!l.hidden?l.id:accs()[0]?.id||''};
+
+function debtSheet(d,dir0){
+ if(!need())return;
+ const it=d&&S.tx.find(t=>t.debt===d.id&&t.init);
+ let dir=d?.dir||dir0||'ar',loan=!!d?.loan;
+ const ph=photoBox(d?.photos,'照片（借據、帳單、單據）');
+ const body=`${d?`<p class="hint">${DIR[d.dir]} · ${d.loan?'借貸':'款項'}（建立後不能改類型）</p>`:`<div class="seg" role="radiogroup" aria-label="應收或應付">${['ar','ap'].map(k=>`<label><input type="radio" name="dd" value="${k}"${k===dir?' checked':''}><span>${DIR[k]}</span></label>`).join('')}</div>
+ <div class="seg" role="radiogroup" aria-label="性質"><label><input type="radio" name="dl" value="0" checked><span>款項</span></label><label><input type="radio" name="dl" value="1"><span>借貸</span></label></div>`}
+ <p class="hint" id="h-dl"></p>
+ <label class="fld"><span>對象</span><input id="f-who" value="${h(d?.who||'')}" maxlength="30" autocomplete="off"></label>
+ <label class="fld big"><span>金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${d?h(d.amt):''}" placeholder="0"></label>
+ <label class="fld" id="w-lacc"><span id="l-lacc"></span><select id="f-lacc"><option value="">不經過帳戶（開始記帳前就發生）</option>${accChoices(d?it?.acc:lastAcc())}</select></label>
+ <div class="row2"><label class="fld"><span>發生日</span><input type="date" id="f-date" value="${h(d?.date||today())}"></label><label class="fld"><span>到期日（可不填）</span><input type="date" id="f-due" value="${h(d?.due||'')}"></label></div>
+ <label class="fld"><span>備註</span><input id="f-note" value="${h(d?.note||'')}" maxlength="80" autocomplete="off"></label>
+ ${ph.html}
+ <p class="hint" style="margin:0">資料存在你的個人 Google 雲端硬碟，請勿記錄公司案件或客戶的款項。</p>`;
+ const f=openSheet(d?'編輯'+DIR[d.dir]:'新增應收 / 應付',body,async()=>{
+  const who=$('#f-who').value.trim();if(!who)return '請輸入對象';
+  const amt=Math.round(num($('#f-amt').value)*100)/100;if(!(amt>0))return '請輸入大於 0 的金額';
+  const paid=d?debtPaid(d.id):0;if(amt<paid)return '金額不能小於已收付的 '+money(paid);
+  const date=$('#f-date').value,due=$('#f-due').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return '請選擇發生日';
+  const note=$('#f-note').value.trim(),lacc=loan?$('#f-lacc').value:'';
+  let id;
+  const n=await ph.save(async photos=>{id=await put('debt',d?.id,{dir,loan,who,amt,date,due:due||null,note,photos,o:d?.o??Date.now(),ts:d?.ts||Date.now()})});
+  if(typeof n==='string')return n;
+  if(lacc){await put('tx',it?.id,{kind:'loan',flow:dir==='ar'?'out':'in',amt,acc:lacc,to:null,cat:null,date,note,debt:id,init:true,photos:[],ts:it?.ts||Date.now()});ls('lastAcc',lacc)}
+  else if(it)await db.collection(NAMES.tx).doc(it.id).delete();
+  toast(DIR[dir]+'已儲存'+phNote(n));
+ },d?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
+ const sync=()=>{
+  if(!d){dir=dlg.querySelector('input[name=dd]:checked').value;loan=dlg.querySelector('input[name=dl]:checked').value==='1'}
+  $('#w-lacc').hidden=!loan;$('#l-lacc').textContent=dir==='ar'?'借出帳戶（錢從哪個帳戶出去）':'借入帳戶（錢進到哪個帳戶）';
+  $('#h-dl').textContent=loan?'借貸：借出、借入、收回、還款都只改帳戶餘額，不算收入或支出。':(dir==='ar'?'款項：收款時記成收入（例：別人欠你的錢）。':'款項：付款時記成支出（例：還沒繳的帳單）。');
+ };
+ for(const r of f.querySelectorAll('input[name=dd],input[name=dl]'))r.onchange=sync;sync();
+ ph.bind();
+ if(d)$('#f-del').onclick=()=>{
+  if(S.tx.some(t=>t.debt===d.id&&!t.init)){$('#serr').textContent='已有收付紀錄，請先刪除收付紀錄（在「收付紀錄」點該筆）。';return}
+  dlg.close();removeWithUndo('debt',d,'這筆'+DIR[d.dir],it?[['tx',it]]:[]);
+ };
+ else setTimeout(()=>$('#f-who')?.focus(),60);
+}
+
+/* 從「記一筆」進入收付：選一筆未結清的收款／付款，或新增應收應付 */
+function debtPicker(){
+ const open=S.debt.filter(d=>!debtInfo(d).done).sort(byDue);
+ const body=`<div class="tools"><button type="button" class="btn ghost sm" data-padd="ar">新增應收</button><button type="button" class="btn ghost sm" data-padd="ap">新增應付</button></div>
+ ${open.length?`<ul class="rows">${open.map(d=>{const i=debtInfo(d);return `<li>${ico(d.who,hue(d.who))}<div class="grow"><b>${h(d.who)}</b><span>${DIR[d.dir]} · ${d.loan?'借貸':'款項'}${d.due?' · 到期 '+h(d.due):''}</span></div>${i.late?'<span class="tag" style="color:var(--red)">逾期</span>':''}<span class="amt num ${d.dir==='ar'?'in':'out'}">${money(i.left)}</span><button type="button" class="btn pri sm" data-ppay="${h(d.id)}">${d.dir==='ar'?'收款':'付款'}</button></li>`}).join('')}</ul>`:'<p class="empty">沒有未結清的應收或應付。</p>'}`;
+ openSheet('收付',body,async()=>{});
+ $('#s-save').hidden=true;
+ dlg.querySelector('form').onclick=e=>{
+  const a=e.target.closest('[data-padd]'),p=e.target.closest('[data-ppay]');
+  if(a){dlg.close();debtSheet(null,a.dataset.padd)}
+  else if(p){dlg.close();paySheet(find('debt',p.dataset.ppay))}
+ };
+}
+
+function paySheet(d,t){
+ if(!need()||!d)return;
+ if(!accs().length){toast('請先到設定新增帳戶');location.hash='setup';return}
+ const i=debtInfo(d),max=Math.round((i.left+(t?+t.amt:0))*100)/100,ar=d.dir==='ar',verb=ar?'收款':'付款';
+ if(!t&&i.done)return toast('這筆已結清');
+ const ck=ar?'in':'out',cs=cats(ck,true).filter(c=>!c.hidden||c.id===t?.cat);
+ const ph=photoBox(t?.photos,'照片（收據、匯款截圖）');
+ const body=`<p class="hint num">${h(d.who)} · ${DIR[d.dir]}${d.loan?'借貸':'款項'} · 總額 ${money(i.amt)} · 已${ar?'收':'付'} ${money(i.paid)} · 尚欠 ${money(i.left)}</p>
+ <label class="fld big"><span>${verb}金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${h(t?t.amt:i.left)}"></label>
+ ${d.loan?`<p class="hint">借貸的${verb}不算${ar?'收入':'支出'}，只改變帳戶餘額。</p>`:`<div class="chips" role="radiogroup" aria-label="分類">${cs.length?cs.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===t?.cat?' checked':''}><span>${h(c.name)}</span></label>`).join(''):'<p class="hint" style="margin:0">尚無分類，請到設定新增。</p>'}</div>`}
+ <div class="row2"><label class="fld"><span>${ar?'存入帳戶':'付款帳戶'}</span><select id="f-acc">${accChoices(t?.acc||lastAcc())}</select></label><label class="fld"><span>日期</span><input type="date" id="f-date" value="${h(t?.date||today())}"></label></div>
+ <label class="fld"><span>備註</span><input id="f-note" value="${h(t?.note||'')}" maxlength="80" autocomplete="off"></label>
+ ${ph.html}`;
+ openSheet((t?'編輯':'')+verb+'：'+d.who,body,async()=>{
+  const amt=Math.round(num($('#f-amt').value)*100)/100;if(!(amt>0))return '請輸入大於 0 的金額';
+  if(amt>max)return '超過尚欠的 '+money(max);
+  const cat=d.loan?null:dlg.querySelector('input[name=cat]:checked')?.value;if(!d.loan&&!cat)return '請選擇分類';
+  const acc=$('#f-acc').value,date=$('#f-date').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return '請選擇日期';
+  const{id,...old}=t||{};
+  const note=$('#f-note').value.trim();
+  const n=await ph.save(photos=>put('tx',t?.id,{...old,kind:d.loan?'loan':ck,flow:d.loan?ck:null,amt,acc,to:null,cat,date,note,debt:d.id,init:false,photos,ts:old.ts||Date.now()}));
+  if(typeof n==='string')return n;
+  ls('lastAcc',acc);toast(`已${verb} ${money(amt)}`+(amt>=max?'，這筆已結清':'')+phNote(n));
+ },t?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
+ ph.bind();
+ if(t)$('#f-del').onclick=()=>{dlg.close();removeWithUndo('tx',t,'這筆'+verb)};
+}
+
+/* ---------- 備份 ---------- */
+function backupJSON(){const o={app:'個人記帳',v:1,at:today()};for(const[k,n]of Object.entries(NAMES))o[n]=S[k];return JSON.stringify(o,null,1)}
+async function downloadBackup(){
+ if(!dl){copyBackup();return}
+ try{await dl.save({filename:'記帳備份_'+today().replace(/-/g,'')+'.json',data:backupJSON()});toast('已下載備份')}
+ catch(e){toast('沒有下載，改用「複製備份內容」');}
+}
+async function copyBackup(){
+ const t=$('#s-out');t.value=backupJSON();t.hidden=false;
+ try{await navigator.clipboard.writeText(t.value);toast('已複製，可貼到記事本存成 .json 檔')}catch(e){t.select();toast('請全選下方文字後複製')}
+}
+let pending=null;
+function checkImport(){
+ pending=null;$('#s-go').hidden=true;const m=$('#s-msg');
+ let o;try{o=JSON.parse($('#s-in').value)}catch(e){m.textContent='內容不是有效的備份格式。';return}
+ const parts=Object.entries(NAMES).map(([k,n])=>[k,Array.isArray(o?.[n])?o[n].filter(x=>x&&typeof x.id==='string'&&/^[\w\-.~:@+]{1,200}$/.test(x.id)):[]]);
+ const total=parts.reduce((s,[,a])=>s+a.length,0);
+ if(!total){m.textContent='備份裡沒有資料。';return}
+ pending=parts;$('#s-go').hidden=false;
+ m.textContent=`備份日期 ${o.at||'不明'}：帳戶 ${parts[0][1].length}、分類 ${parts[1][1].length}、紀錄 ${parts[2][1].length}、目標 ${parts[3][1].length}、存入紀錄 ${parts[4][1].length}、應收應付 ${parts[5][1].length}、固定收支 ${parts[6][1].length} 筆。按「確認還原」寫入。`;
+}
+async function runImport(){
+ if(!need()||!pending)return;const m=$('#s-msg'),go=$('#s-go');go.disabled=true;
+ const all=pending.flatMap(([k,a])=>a.map(x=>[k,x]));let n=0;
+ try{for(const[k,x]of all){const{id,...d}=x;await put(k,id,d);n++;if(n%10===0)m.textContent=`還原中 ${n} / ${all.length}`}
+  m.textContent=`還原完成，共 ${n} 筆。`;pending=null;go.hidden=true;$('#s-in').value=''}
+ catch(e){m.textContent=`還原到第 ${n} 筆時停止：${errMsg(e)}`}
+ go.disabled=false;
+}
+
+/* ---------- 提示 ---------- */
+let tt=null;
+function toast(msg,act,fn){
+ const el=$('#toast');el.innerHTML='';const s=document.createElement('span');s.textContent=msg;el.append(s);
+ if(act){const b=document.createElement('button');b.type='button';b.textContent=act;b.onclick=()=>{el.hidden=true;fn()};el.append(b)}
+ el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,act?6000:2600);
+}
+
+/* ---------- 啟動 ---------- */
+$('#fab').onclick=()=>txSheet();
+$('#lb-x').onclick=()=>$('#lb').close();
+$('#lb').onclick=e=>{if(e.target.id==='lb')$('#lb').close()};
+addEventListener('hashchange',render);
+const sync=$('#sync');
+
+/* ---------- Google 雲端硬碟（資料層） ----------
+   資料存成雲端硬碟「個人記帳/記帳資料.json」一個檔案，照片存在「個人記帳/照片」。
+   畫面程式沿用原本的 db / assets / downloads 介面，這裡只換掉底層。
+   同步：每筆資料帶修改時間 _u，刪除留下刪除時間；兩台裝置的資料以「較新的修改為準」合併。 */
+const CLIENT_ID='1066607185708-l8qr637aatgtsqb19ab1qjb859bfmj8n.apps.googleusercontent.com'; // Google OAuth 用戶端 ID（不是密碼，可公開）
+const SCOPE='https://www.googleapis.com/auth/drive.file'; // 只能存取本網站自己建立的檔案
+const GAPI='https://www.googleapis.com',DAPI=GAPI+'/drive/v3/files',UAPI=GAPI+'/upload/drive/v3/files';
+const FOLDER='application/vnd.google-apps.folder',ROOTNAME='個人記帳',DATAFILE='記帳資料.json',PHOTOS='照片';
+const G={token:null,exp:0,client:null,folder:null,file:undefined,photos:null,pulled:false};
+const DB={data:{},del:{}};const subs={};let dirty=false,pushT=null,pushing=false;
+const setSync=t=>{sync.textContent=t};
+try{const t=JSON.parse(localStorage.getItem('acct.tok')||'null');if(t&&t[1]>Date.now()+60000){G.token=t[0];G.exp=t[1]}}catch(e){}
+
+function getToken(interactive){
+ if(G.token&&Date.now()<G.exp-60000)return Promise.resolve(G.token);
+ if(!interactive||!G.client)return Promise.reject({code:'auth',message:'需要登入 Google'});
+ return new Promise((res,rej)=>{
+  G.client.callback=r=>{
+   if(r.error){rej({code:'auth',message:r.error});return}
+   G.token=r.access_token;G.exp=Date.now()+r.expires_in*1000;
+   try{localStorage.setItem('acct.tok',JSON.stringify([G.token,G.exp]))}catch(e){}
+   res(G.token);
+  };
+  G.client.error_callback=e=>rej({code:'auth',message:e?.type||'登入視窗被關閉'});
+  G.client.requestAccessToken({prompt:''});
+ });
+}
+async function api(url,opt={}){
+ const tok=await getToken(false);
+ const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+tok}});
+ if(r.status===401){G.token=null;try{localStorage.removeItem('acct.tok')}catch(e){}throw{code:'auth',message:'Google 登入已過期'}}
+ if(!r.ok)throw{code:r.status===429||r.status===403?'resource_exhausted':'unavailable',message:'Google 雲端硬碟回應 '+r.status};
+ return r;
+}
+async function findId(name,mime,parent){
+ const q=`name='${name}' and trashed=false`+(mime?` and mimeType='${mime}'`:'')+(parent?` and '${parent}' in parents`:'');
+ const j=await(await api(DAPI+'?spaces=drive&fields=files(id)&q='+encodeURIComponent(q))).json();
+ return j.files?.[0]?.id||null;
+}
+async function mkFolder(name,parent){
+ const r=await api(DAPI+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,mimeType:FOLDER,...(parent?{parents:[parent]}:{})})});
+ return(await r.json()).id;
+}
+async function uploadNew(name,blob,parent){
+ const fd=new FormData();
+ fd.append('metadata',new Blob([JSON.stringify({name,parents:[parent]})],{type:'application/json'}));
+ fd.append('file',blob);
+ return(await(await api(UAPI+'?uploadType=multipart&fields=id',{method:'POST',body:fd})).json()).id;
+}
+async function ensure(){
+ if(!G.folder)G.folder=await findId(ROOTNAME,FOLDER,null)||await mkFolder(ROOTNAME);
+ if(G.file===undefined)G.file=await findId(DATAFILE,null,G.folder);
+}
+
+/* 合併：同一筆取修改時間較新者；刪除時間不早於修改時間的就刪掉 */
+function merge(R){
+ for(const[k,ts]of Object.entries(R?.del||{}))if(!(DB.del[k]>=ts))DB.del[k]=ts;
+ for(const[c,recs]of Object.entries(R?.data||{})){const L=DB.data[c]||(DB.data[c]={});for(const[id,rec]of Object.entries(recs||{}))if(!L[id]||(rec._u||0)>(L[id]._u||0))L[id]=rec}
+ for(const[k,ts]of Object.entries(DB.del)){const i=k.indexOf('/'),c=k.slice(0,i),id=k.slice(i+1);const rec=DB.data[c]?.[id];if(rec&&(rec._u||0)<=ts)delete DB.data[c][id]}
+}
+function cacheSave(){try{localStorage.setItem('acct.cache',JSON.stringify({data:DB.data,del:DB.del,dirty}))}catch(e){}}
+function cacheLoad(){try{const c=JSON.parse(localStorage.getItem('acct.cache')||'null');if(c){merge(c);dirty=!!c.dirty}}catch(e){}}
+async function pullRemote(){await ensure();if(G.file){const r=await api(DAPI+'/'+G.file+'?alt=media');let R=null;try{R=await r.json()}catch(e){}if(R)merge(R)}}
+
+function snapOf(c){
+ const docs=Object.entries(DB.data[c]||{}).map(([id,r])=>{const d={...r};delete d._u;return{id,exists:true,data:()=>d,metadata:{fromCache:!G.pulled,hasPendingWrites:dirty}}});
+ return{docs,size:docs.length,empty:!docs.length,metadata:{fromCache:!G.pulled,hasPendingWrites:dirty},docChanges:()=>[]};
+}
+const notify=c=>{for(const f of subs[c]||[])f(snapOf(c))};
+const notifyAll=()=>{for(const c of Object.keys(subs))notify(c)};
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const clone=d=>JSON.parse(JSON.stringify(d));
+function changed(c){notify(c);dirty=true;cacheSave();clearTimeout(pushT);pushT=setTimeout(push,1200);setSync('尚未同步…')}
+function docRef(c,id){return{id,path:c+'/'+id,
+ async set(d){(DB.data[c]||(DB.data[c]={}))[id]={...clone(d),_u:Date.now()};delete DB.del[c+'/'+id];changed(c)},
+ async update(d){const cur=DB.data[c]?.[id];if(!cur)throw{code:'invalid_argument',message:'找不到資料'};DB.data[c][id]={...cur,...clone(d),_u:Date.now()};changed(c)},
+ async delete(){if(DB.data[c])delete DB.data[c][id];DB.del[c+'/'+id]=Date.now();changed(c)}}}
+const driveDB={collection:c=>({path:c,doc:id=>docRef(c,id||newId()),
+ onSnapshot(next){(subs[c]||(subs[c]=[])).push(next);setTimeout(()=>next(snapOf(c)),0);return()=>{}}})};
+
+/* 上傳前先抓雲端最新版合併，避免蓋掉另一台裝置剛存的資料 */
+async function push(){
+ if(pushing){clearTimeout(pushT);pushT=setTimeout(push,800);return}
+ pushing=true;
+ try{
+  await pullRemote();dirty=false;
+  const body=JSON.stringify({app:'個人記帳',v:1,at:new Date().toISOString(),data:DB.data,del:DB.del});
+  if(G.file)await api(UAPI+'/'+G.file+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body});
+  else G.file=await uploadNew(DATAFILE,new Blob([body],{type:'application/json'}),G.folder);
+  G.pulled=true;cacheSave();notifyAll();setSync('已同步');
+ }catch(e){dirty=true;cacheSave();syncFail(e);if(e.code!=='auth'){clearTimeout(pushT);pushT=setTimeout(push,20000)}}
+ finally{pushing=false}
+}
+async function syncNow(){
+ if(dirty)return push();
+ setSync('同步中…');
+ try{await pullRemote();G.pulled=true;cacheSave();notifyAll();setSync('已同步')}catch(e){syncFail(e)}
+}
+function syncFail(e){
+ if(e.code==='auth'){setSync('需要重新登入（點這裡）');toast('Google 登入已過期','重新登入',relogin)}
+ else setSync('無法連上雲端硬碟（點這裡重試）');
+}
+async function relogin(){try{await getToken(true);db?syncNow():start()}catch(e){toast('登入沒有完成：'+(e.message||e.code))}}
+async function logout(){
+ if(dirty)await push();
+ if(dirty){toast('還有資料沒同步到雲端硬碟，請連線後再登出');return}
+ try{google.accounts.oauth2.revoke(G.token,()=>{})}catch(e){}
+ try{localStorage.removeItem('acct.tok');localStorage.removeItem('acct.cache')}catch(e){}
+ location.reload();
+}
+sync.style.cursor='pointer';sync.onclick=()=>G.token&&Date.now()<G.exp-60000?syncNow():relogin();
+document.addEventListener('visibilitychange',()=>{if(!db)return;if(document.visibilityState==='visible')syncNow();else if(dirty)push()});
+setInterval(()=>{if(db&&document.visibilityState==='visible'&&!dirty)syncNow()},60000);
+addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+
+/* 照片：上傳到「個人記帳/照片」；顯示時用登入權杖下載成暫存網址 */
+const driveAssets={
+ async upload(blob){await ensure();if(!G.photos)G.photos=await findId(PHOTOS,FOLDER,G.folder)||await mkFolder(PHOTOS,G.folder);return{id:await uploadNew('照片_'+today().replace(/-/g,'')+'_'+newId()+'.jpg',blob,G.photos)}},
+ async delete(id){await api(DAPI+'/'+encodeURIComponent(id),{method:'DELETE'})}
+};
+const imgCache=new Map();
+function loadImgs(root){
+ for(const im of root.querySelectorAll('img[data-fid]:not([src])')){
+  const id=im.dataset.fid;
+  if(!imgCache.has(id))imgCache.set(id,api(DAPI+'/'+encodeURIComponent(id)+'?alt=media').then(r=>r.blob()).then(b=>URL.createObjectURL(b)).catch(e=>{imgCache.delete(id);throw e}));
+  imgCache.get(id).then(u=>{im.src=u}).catch(()=>{im.alt='照片無法載入'});
+ }
+}
+const fileDownload={async save({filename,data}){const u=URL.createObjectURL(new Blob([data],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}};
+
+function start(){
+ db=driveDB;assets=driveAssets;dl=fileDownload;
+ cacheLoad();
+ for(const[k,n]of Object.entries(NAMES)){
+  db.collection(n).onSnapshot(s=>{
+   S[k]=s.docs.map(d=>({...d.data(),id:d.id}));
+   if(!s.metadata.fromCache)fresh[k]=true;
+   if(!loaded){loaded=true;main.innerHTML=''}
+   render();runRecurring();
+  });
+ }
+ syncNow();
+}
+function showLogin(msg){
+ main.innerHTML=`<div class="wrap loading"><p>${h(msg||'請用你的 Google 帳號登入。記帳資料會存在你自己的 Google 雲端硬碟「個人記帳」資料夾，本網站只能存取這個資料夾。')}</p><button class="btn pri" type="button" id="g-login">用 Google 帳號登入</button></div>`;
+ $('#g-login').onclick=async()=>{try{await getToken(true);start()}catch(e){toast('登入沒有完成：'+(e.message||e.code))}};
+}
+async function boot(){
+ render();
+ if(!CLIENT_ID){setSync('未設定');main.innerHTML='<div class="wrap loading">尚未設定 Google 用戶端 ID：請在 index.html 的 CLIENT_ID 填入（見「Google設定步驟.md」）。</div>';return}
+ for(let i=0;i<100&&!window.google?.accounts?.oauth2;i++)await new Promise(r=>setTimeout(r,100));
+ if(!window.google?.accounts?.oauth2){setSync('未連線');main.innerHTML='<div class="wrap loading">無法載入 Google 登入元件，請確認網路後重新整理。</div>';return}
+ G.client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{}});
+ if(G.token&&Date.now()<G.exp-60000)start();else{setSync('未登入');showLogin()}
+}
+boot();
+}
+</script>
+</body>
+</html>

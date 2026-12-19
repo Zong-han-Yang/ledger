@@ -1,0 +1,17 @@
+{
+ "name": "個人記帳",
+ "short_name": "記帳",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#f6f2ed",
+ "theme_color": "#f2672e",
+ "icons": [
+  {
+   "src": "icon.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
