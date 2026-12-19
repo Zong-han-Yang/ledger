@@ -97,6 +97,9 @@ section h3 small{font:500 14px var(--font);color:var(--mute)}
 .del{border:0;background:transparent;color:var(--mute);min-width:44px;min-height:44px;font-size:20px;cursor:pointer;border-radius:50%}
 .del:hover{background:var(--panel);color:var(--red)}
 .ico{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:700;font-size:17px;color:#fff;background:var(--c,var(--acc))}
+.ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ico.sm{width:26px;height:26px;font-size:13px}.ico.sm svg{width:16px;height:16px;stroke-width:2}
+.cats .chips{margin-bottom:12px}.cgh{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:14px;font-weight:700;color:var(--mute)}
 .day{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);padding:16px 4px 6px;font-weight:600}
 .day+.rows{background:var(--card);border-radius:18px;padding:2px 14px;box-shadow:var(--shadow)}
 .tag{font-size:12px;font-weight:700;padding:3px 8px;background:var(--panel);color:var(--mute);white-space:nowrap;border-radius:999px}
@@ -145,11 +148,14 @@ textarea{min-height:120px;font:13px/1.4 ui-monospace,Consolas,monospace}
 
 .cbars .r .bar i{background:var(--acc)}.cbars .r .bar i.warn{background:var(--red)}
 .cbars .r>.num{text-align:right}
-.cbars .r{display:grid;grid-template-columns:6.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.cbars .r{display:grid;grid-template-columns:7em minmax(0,1fr) 6.5em;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
 .cbars .r:last-child{border-bottom:0}
 .cbars .r .bar{height:12px}
 .cbars .r .lim{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
 .cbars .r small{display:block;color:var(--mute);font-size:13px}
+.cbars .r.g{grid-template-columns:minmax(0,1fr) auto;padding:14px 0 2px;border-bottom:0;border-top:1px solid var(--rule)}.cbars .r.g:first-child{border-top:0;padding-top:4px}
+.cbars .gl{display:flex;align-items:center;gap:8px;font-weight:700}.cbars .gl small{display:inline;font-weight:600}
+.cbars .r.sub{border-bottom:0;padding:6px 0}
 .trend .r{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule)}
 .trend .r:last-child{border-bottom:0}
 .trend .r .pair{display:grid;gap:3px}
@@ -364,13 +370,32 @@ function bindPicker(){
 const PAL=['#6b5b8e','#4f6f94','#83603c','#4e6f74','#86566b','#676040','#4d6a87','#705c46'];
 const hue=s=>{let n=0;for(const c of String(s))n=(n*31+c.charCodeAt(0))|0;return PAL[Math.abs(n)%PAL.length]};
 const ico=(txt,c)=>`<span class="ico" style="--c:${c}" aria-hidden="true">${h([...String(txt||'?')][0])}</span>`;
+/* 支出總類：[名稱, 顏色, 圖示, 常用細項]；分類以 grp 存總類名稱 */
+const GRP=[
+ ['飲食','#83603c','<path d="M3 11h18a9 7 0 0 1-18 0zM13 3l-2 6M19 4l-5 5"/>',['早餐','午餐','晚餐','點心飲料']],
+ ['交通','#4f6f94','<path d="M5 17v-6l2-5h10l2 5v6zM3 11h18M5 17v2M19 17v2M8 14h.01M16 14h.01"/>',['大眾運輸','計程車','加油','停車']],
+ ['日用品','#4e6f74','<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>',['日用品','清潔用品']],
+ ['居住繳費','#676040','<path d="M4 11l8-6 8 6v9H4zM13 10l-2 4h3l-2 4"/>',['房租','水電瓦斯','電話網路']],
+ ['醫療保險','#86566b','<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM12 9v6M9 12h6"/>',['看診藥品','保險']],
+ ['購物','#8a4f3d','<path d="M3 12V4h8l10 10-7 7zM7.5 7.5h.01"/>',['服飾','3C 家電']],
+ ['娛樂','#6b5b8e','<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v10"/>',['娛樂','旅遊']],
+ ['人情交際','#705c46','<path d="M4 10h16v4H4zM6 14v6h12v-6M12 10v10M12 10C10 6 6 6 7 9s5 1 5 1 4 2 5-1-3-3-5 1"/>',['聚餐','禮金禮品']],
+ ['其他','#655a52','<path stroke-width="3" d="M6 12h.01M12 12h.01M18 12h.01"/>',['其他']]];
+const grpOf=c=>GRP.find(g=>g[0]===c?.grp);
+const gIco=(g,sm)=>`<span class="ico${sm?' sm':''}" style="--c:${g[1]}" aria-hidden="true"><svg viewBox="0 0 24 24">${g[2]}</svg></span>`;
+const catIco=id=>{const g=grpOf(find('cat',id));return g?gIco(g):ico(catName(id),hue(id))};
+// 支出分類依總類分段；沒設總類的放最後
+const catChips=(cs,sel)=>{const ch=a=>`<div class="chips">${a.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===sel?' checked':''}><span>${h(c.name)}</span></label>`).join('')}</div>`;
+ const sec=GRP.map(g=>[g,cs.filter(c=>c.grp===g[0])]).filter(x=>x[1].length),rest=cs.filter(c=>!grpOf(c));
+ if(!sec.length)return ch(cs);
+ return sec.map(([g,a])=>`<div class="cg"><p class="cgh">${gIco(g,1)}${h(g[0])}</p>${ch(a)}</div>`).join('')+(rest.length?`<div class="cg"><p class="cgh">未分總類</p>${ch(rest)}</div>`:'')};
 function txRow(t){
  const isX=t.kind==='xfer',d=t.debt?find('debt',t.debt):null;
  const title=isX?'轉帳':t.kind==='loan'?loanTitle(t,d):catName(t.cat);
  const sub=(isX?accName(t.acc)+' → '+accName(t.to):accName(t.acc))+(d?' · '+d.who:'');
  const io=t.kind==='loan'?t.flow:t.kind;
  const amt=(io==='out'?'−':io==='in'?'+':'')+money(t.amt).replace('−','');
- const ic=isX?ico('轉','#655a52'):t.kind==='loan'?ico('借',hue('loan')):ico(title,hue(t.cat));
+ const ic=isX?ico('轉','#655a52'):t.kind==='loan'?ico('借',hue('loan')):catIco(t.cat);
  return `<li class="tap" data-tx="${h(t.id)}" tabindex="0" role="button">${ic}<div class="grow"><b>${h(title)}</b><span>${h(sub)}${t.note?' · '+h(t.note):''}</span></div>${t.rec?'<span class="pic">固定</span>':''}${t.inv?'<span class="pic">發票</span>':''}${t.photos?.length?`<span class="pic">照片 ${t.photos.length}</span>`:''}<span class="amt ${io==='out'?'out':io==='in'?'in':''}">${h(amt)}</span></li>`;
 }
 function bindTxRows(root){
@@ -486,7 +511,12 @@ report:{
    ${st.big>0?`<p class="formula num">日常支出 = 支出 − 不算日常支出 = ${money(st.out)} − ${money(st.big)} = ${money(st.out-st.big)}</p>`:''}`;
   const rows=Object.entries(st.by).map(([id,v])=>({id,v,c:find('cat',id)})).sort((a,b)=>b.v-a.v);
   const max=Math.max(...rows.map(r=>Math.max(r.v,+r.c?.budget||0)),1);
-  $('#r-cat').innerHTML=`<h3>支出分類 <small>黑線 = 預算</small></h3>`+(rows.length?`<div class="cbars">${rows.map(r=>{const b=+r.c?.budget||0,over=b&&r.v>b;return `<div class="r"><span>${h(r.c?.name||'未分類')}<small>${st.out?Math.round(r.v/st.out*100):0}%</small></span><div class="bar"><i class="${over?'warn':''}" style="width:${r.v/max*100}%"></i>${b?`<span class="lim" style="left:calc(${b/max*100}% - 1px)"></span>`:''}</div><span class="num ${over?'out':''}">${money(r.v)}</span></div>`}).join('')}</div>`:`<p class="empty">這個月沒有支出紀錄。</p>`);
+  // 有總類的分類先加總成一列，底下再列細項；沒總類的單獨一列
+  const gs=[];for(const r of rows){const g=grpOf(r.c)||null;let e=gs.find(x=>x.g===g);if(!e){e={g,v:0,rs:[]};gs.push(e)}e.v+=r.v;e.rs.push(r)}
+  gs.sort((a,b)=>b.v-a.v);const pct=v=>`<small>${st.out?Math.round(v/st.out*100):0}%</small>`;
+  const cRow=r=>{const v=r.v,b=+r.c?.budget||0,over=b&&v>b;return `<div class="r sub"><span>${h(r.c?.name||'未分類')}${pct(v)}</span><div class="bar"><i class="${over?'warn':''}" style="width:${v/max*100}%"></i>${b?`<span class="lim" style="left:calc(${b/max*100}% - 1px)"></span>`:''}</div><span class="num ${over?'out':''}">${money(v)}</span></div>`};
+  const gRow=(g,v)=>`<div class="r g"><span class="gl">${g?gIco(g,1)+h(g[0]):'未分總類'} ${pct(v)}</span><b class="num">${money(v)}</b></div>`;
+  $('#r-cat').innerHTML=`<h3>支出分類 <small>黑線 = 預算</small></h3>`+(rows.length?`<div class="cbars">${gs.map(e=>gRow(e.g,e.v)+e.rs.map(cRow).join('')).join('')}</div>`:`<p class="empty">這個月沒有支出紀錄。</p>`);
   const first=S.tx.reduce((a,t)=>t.date&&(!a||t.date<a)?t.date:a,'').slice(0,7);
   const ms=[];for(let k=5;k>=0;k--){const m=shiftM(month,-k);if(first&&m>=first)ms.push(m)}
   if(!ms.length){$('#r-trend').innerHTML='<h3>近 6 個月收支</h3><p class="empty">這段期間還沒有紀錄。</p>';return}
@@ -563,7 +593,8 @@ setup:{
  fill(){
   const b=balances();
   $('#s-acc').innerHTML=S.acc.length?`<ul class="rows">${accs(true).map(a=>`<li class="tap" data-acc="${h(a.id)}" tabindex="0" role="button"><div class="grow"><b>${h(a.name)}</b><span>${TYPE[a.type]||''}${a.type==='card'?' · 起始未繳 '+money(Math.abs(+a.init||0)):' · 起始餘額 '+money(a.init)}${a.last4?' · 末四碼 '+h(a.last4):''}</span></div>${a.hidden?'<span class="tag">停用</span>':''}<span class="amt">${money(b[a.id]||0)}</span></li>`).join('')}</ul>`:`<p class="empty">還沒有帳戶。按「新增帳戶」開始。</p>`;
-  const sec=(k,t)=>{const cs=cats(k,true);return `<p class="kick" style="margin:14px 0 0">${t}${k==='out'?' · 預算合計 '+money(cs.filter(c=>!c.hidden).reduce((s,c)=>s+(+c.budget||0),0)):''}</p>`+(cs.length?`<ul class="rows">${cs.map(c=>`<li class="tap" data-cat="${h(c.id)}" tabindex="0" role="button"><div class="grow"><b>${h(c.name)}</b></div>${c.big?'<span class="tag">不算日常</span>':''}${c.hidden?'<span class="tag">停用</span>':''}${k==='out'?`<span class="amt num">${+c.budget?money(c.budget)+' / 月':'<span class="mute">未設預算</span>'}</span>`:''}</li>`).join('')}</ul>`:'<p class="empty">尚無分類</p>')};
+  const gi=c=>{const i=GRP.findIndex(g=>g[0]===c.grp);return i<0?99:i};
+  const sec=(k,t)=>{const cs=k==='out'?cats(k,true).sort((a,b)=>gi(a)-gi(b)):cats(k,true);return `<p class="kick" style="margin:14px 0 0">${t}${k==='out'?' · 預算合計 '+money(cs.filter(c=>!c.hidden).reduce((s,c)=>s+(+c.budget||0),0)):''}</p>`+(cs.length?`<ul class="rows">${cs.map(c=>`<li class="tap" data-cat="${h(c.id)}" tabindex="0" role="button">${k==='out'?catIco(c.id):''}<div class="grow"><b>${h(c.name)}</b>${k==='out'?`<span>${h(c.grp||'未分總類')}</span>`:''}</div>${c.big?'<span class="tag">不算日常</span>':''}${c.hidden?'<span class="tag">停用</span>':''}${k==='out'?`<span class="amt num">${+c.budget?money(c.budget)+' / 月':'<span class="mute">未設預算</span>'}</span>`:''}</li>`).join('')}</ul>`:'<p class="empty">尚無分類</p>')};
   $('#s-cat').innerHTML=sec('out','支出分類')+sec('in','收入分類');
   const rs=[...S.recur].sort((a,b)=>(a.day||0)-(b.day||0));
   $('#s-rec').innerHTML=rs.length?`<ul class="rows">${rs.map(r=>`<li class="tap" data-rec="${h(r.id)}" tabindex="0" role="button"><div class="grow"><b>${h(r.note||(r.kind==='xfer'?'轉帳':catName(r.cat)))}</b><span>${(+r.every||1)>1?(+r.every===12?'每年 '+(+r.from.slice(5))+' 月':'每 '+(+r.every)+' 個月'):'每月'} ${+r.day} 日 · ${h(r.kind==='xfer'?accName(r.acc)+' → '+accName(r.to):accName(r.acc))}</span></div>${r.paused?'<span class="tag">暫停</span>':''}<span class="amt ${r.kind==='out'?'out':r.kind==='in'?'in':''}">${money(r.amt)}</span></li>`).join('')}</ul>`:'<p class="empty">還沒有固定收支。</p>';
@@ -589,11 +620,16 @@ function openSheet(title,body,onSave,extra){
  return f;
 }
 const need=()=>{if(!db){toast('尚未登入 Google，請先登入。');return false}return true};
-const COMMON_OUT=['早餐','午餐','晚餐','點心飲料','日用品','繳費（水電瓦斯電話網路）','交通','房租','保險','醫療','服飾','娛樂','人情交際','其他'];
+// 舊版常用分類名稱 → 總類
+const OLDGRP={'繳費（水電瓦斯電話網路）':'居住繳費','交通':'交通','醫療':'醫療保險','人情交際':'人情交際'};
 async function addCommonCats(){
- const have=new Set(S.cat.filter(c=>c.kind==='out').map(c=>c.name));const add=COMMON_OUT.filter(n=>!have.has(n));
- let i=0;for(const name of add)await put('cat',null,{name,kind:'out',budget:0,big:false,o:Date.now()+i++,hidden:false});
- toast(add.length?'已加入 '+add.length+' 個常用分類（已有的同名分類跳過）':'常用分類都已經有了');
+ const outs=S.cat.filter(c=>c.kind==='out');let i=0,add=0,set=0;
+ for(const [g,,,names] of GRP)for(const name of names){
+  const c=outs.find(x=>x.name===name);
+  if(!c){await put('cat',null,{name,kind:'out',grp:g,budget:0,big:false,o:Date.now()+i++,hidden:false});add++}
+  else if(!c.grp){await db.collection(NAMES.cat).doc(c.id).update({grp:g});set++}}
+ for(const c of outs)if(!c.grp&&OLDGRP[c.name]){await db.collection(NAMES.cat).doc(c.id).update({grp:OLDGRP[c.name]});set++}
+ toast(add||set?[add&&'已加入 '+add+' 個常用分類',set&&set+' 個原有分類已歸入總類'].filter(Boolean).join('，'):'常用分類都已經有了');
 }
 async function put(k,id,data){const c=db.collection(NAMES[k]);const ref=id?c.doc(id):c.doc();await ref.set(data);return ref.id}
 async function removeWithUndo(k,item,label,more=[]){
@@ -617,7 +653,7 @@ function txSheet(t,pre){
  ${pre?.src?`<p class="note" style="margin:-4px 0 12px">來自刷卡通知${pre.raw?'：'+h(String(pre.raw).slice(0,140)):''}</p>`:''}
  ${t||pre?.src?'':'<div class="tools" style="margin:-8px 0 10px;justify-content:space-between"><label class="btn ghost sm addph" id="w-scan">掃發票 QR Code<input type="file" id="f-scan" accept="image/*" capture="environment"></label><button type="button" class="btn link sm" id="f-todebt">記應收、應付或代墊 →</button></div><p class="hint" id="h-scan" hidden></p>'}
  <label class="fld big"><span>金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${t?h(t.amt):pre?.amt?h(pre.amt):''}" placeholder="0"></label>
- <div id="f-cats" class="chips" role="radiogroup" aria-label="分類"></div>
+ <div id="f-cats" class="cats" role="radiogroup" aria-label="分類"></div>
  <div class="row2"><label class="fld"><span id="l-acc">帳戶</span><select id="f-acc">${accOpts(acc0)}</select></label><label class="fld" id="w-to"><span>轉入帳戶</span><select id="f-to">${accOpts(to0)}</select></label></div>
  <div class="row2"><label class="fld"><span>日期</span><input type="date" id="f-date" value="${h(t?.date||pre?.date||today())}"></label><label class="fld"><span>備註</span><input id="f-note" value="${h(t?.note||pre?.note||'')}" maxlength="80" autocomplete="off" list="f-notes"></label></div>
  <datalist id="f-notes">${notes.map(n=>`<option value="${h(n)}">`).join('')}</datalist>
@@ -663,7 +699,7 @@ function txSheet(t,pre){
   const box=$('#f-cats');
   if(kind==='xfer')box.innerHTML='<p class="hint" style="margin:0">轉帳不算收入或支出。繳信用卡費請用「轉帳」：從銀行轉到信用卡。</p>';
   else{const cs=cats(kind,true).filter(c=>!c.hidden||c.id===t?.cat);const sel=t?.kind===kind&&cs.some(c=>c.id===t.cat)?t.cat:'';
-   box.innerHTML=cs.length?cs.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===sel?' checked':''}><span>${h(c.name)}</span></label>`).join(''):`<p class="hint" style="margin:0">尚無分類，請到設定新增。${kind==='out'?' <button class="btn ghost sm" type="button" id="f-common">加入常用分類</button>':''}</p>`;
+   box.innerHTML=cs.length?catChips(cs,sel):`<p class="hint" style="margin:0">尚無分類，請到設定新增。${kind==='out'?' <button class="btn ghost sm" type="button" id="f-common">加入常用分類</button>':''}</p>`;
    $('#f-common')?.addEventListener('click',async()=>{await addCommonCats();draw()})}
   $('#w-to').hidden=kind!=='xfer';$('#l-acc').textContent=kind==='xfer'?'轉出帳戶':'帳戶';
  };
@@ -700,6 +736,7 @@ function catSheet(c){
  if(!need())return;
  const kind=c?.kind||'out';
  const body=`<label class="fld"><span>名稱</span><input id="f-name" value="${h(c?.name||'')}" maxlength="20" autocomplete="off"></label>
+ <label class="fld" id="w-grp"><span>總類</span><select id="f-grp"><option value="">不分總類</option>${GRP.map(g=>`<option${c?.grp===g[0]?' selected':''}>${g[0]}</option>`).join('')}</select></label>
  ${c?'':`<div class="seg" role="radiogroup" aria-label="類型"><label><input type="radio" name="ck" value="out" checked><span>支出分類</span></label><label><input type="radio" name="ck" value="in"><span>收入分類</span></label></div>`}
  <label class="fld" id="w-bud"><span>每月預算（不設就留空）</span><input id="f-bud" inputmode="decimal" value="${+c?.budget?h(c.budget):''}" placeholder="0"></label>
  <div id="w-big"><label class="chk"><input type="checkbox" id="f-big"${c?.big?' checked':''}><span>不算日常支出</span></label><p class="hint">例：投入公司的出資、增資，買車頭期款。照樣扣帳戶餘額，但不列入平均支出與緊急預備金計算。</p></div>
@@ -708,9 +745,9 @@ function catSheet(c){
   const name=$('#f-name').value.trim();if(!name)return '請輸入名稱';
   const k=c?c.kind:dlg.querySelector('input[name=ck]:checked').value;
   const bv=$('#f-bud').value.trim();const budget=k==='out'&&bv?num(bv):0;if(isNaN(budget)||budget<0)return '預算格式不正確';
-  await put('cat',c?.id,{name,kind:k,budget,big:k==='out'&&$('#f-big').checked,o:c?.o??Date.now(),hidden:!!$('#f-hide')?.checked});toast('分類已儲存');
+  await put('cat',c?.id,{name,kind:k,grp:k==='out'?$('#f-grp').value:'',budget,big:k==='out'&&$('#f-big').checked,o:c?.o??Date.now(),hidden:!!$('#f-hide')?.checked});toast('分類已儲存');
  },c?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
- const sync=()=>{const k=c?c.kind:dlg.querySelector('input[name=ck]:checked').value;$('#w-bud').hidden=$('#w-big').hidden=k!=='out'};
+ const sync=()=>{const k=c?c.kind:dlg.querySelector('input[name=ck]:checked').value;$('#w-bud').hidden=$('#w-big').hidden=$('#w-grp').hidden=k!=='out'};
  for(const r of f.querySelectorAll('input[name=ck]'))r.onchange=sync;sync();
  if(c)$('#f-del').onclick=()=>{if(S.tx.some(t=>t.cat===c.id)){$('#serr').textContent='已有紀錄使用這個分類，不能刪除；可改勾「停用」。';return}dlg.close();removeWithUndo('cat',c,'分類')};
 }
@@ -723,7 +760,7 @@ function recSheet(r){
  const acc0=r?.acc||accs()[0].id,to0=r?.to||accs().find(a=>a.id!==acc0)?.id||'';
  const body=`<div class="seg" role="radiogroup" aria-label="類型">${['out','in','xfer'].map(k=>`<label><input type="radio" name="kind" value="${k}"${k===kind?' checked':''}><span>${KIND[k]}</span></label>`).join('')}</div>
  <label class="fld big"><span>每次金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${r?h(r.amt):''}" placeholder="0"></label>
- <div id="f-cats" class="chips" role="radiogroup" aria-label="分類"></div>
+ <div id="f-cats" class="cats" role="radiogroup" aria-label="分類"></div>
  <div class="row2"><label class="fld"><span id="l-acc">帳戶</span><select id="f-acc">${accOpts(acc0)}</select></label><label class="fld" id="w-to"><span>轉入帳戶</span><select id="f-to">${accOpts(to0)}</select></label></div>
  <div class="row2"><label class="fld"><span>每幾個月一次（1＝每月，12＝每年）</span><input id="f-every" inputmode="numeric" value="${h(r?.every||1)}"></label><label class="fld"><span>幾號（1～28）</span><input id="f-day" inputmode="numeric" value="${h(r?.day||'')}" placeholder="5"></label></div>
  <label class="fld"><span>從哪個月開始（第一次記入的月份）</span><input type="month" id="f-from" value="${h(r?.from||thisM())}"></label>
@@ -748,7 +785,7 @@ function recSheet(r){
   const box=$('#f-cats');
   if(kind==='xfer')box.innerHTML='<p class="hint" style="margin:0">例如每月從薪轉戶轉到儲蓄帳戶。</p>';
   else{const cs=cats(kind,true).filter(c=>!c.hidden||c.id===r?.cat);const sel=r?.kind===kind&&cs.some(c=>c.id===r.cat)?r.cat:'';
-   box.innerHTML=cs.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===sel?' checked':''}><span>${h(c.name)}</span></label>`).join('')}
+   box.innerHTML=catChips(cs,sel)}
   $('#w-to').hidden=kind!=='xfer';$('#l-acc').textContent=kind==='xfer'?'轉出帳戶':'帳戶';
  };
  for(const x of f.querySelectorAll('input[name=kind]'))x.onchange=()=>{kind=x.value;draw()};
@@ -898,7 +935,7 @@ function paySheet(d,t){
  const ph=photoBox(t?.photos,'照片（收據、匯款截圖）');
  const body=`<p class="hint num">${h(d.who)} · ${DIR[d.dir]}${d.loan?'借貸':'款項'} · 總額 ${money(i.amt)} · 已${ar?'收':'付'} ${money(i.paid)} · 尚欠 ${money(i.left)}</p>
  <label class="fld big"><span>${verb}金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${h(t?t.amt:i.left)}"></label>
- ${d.loan?`<p class="hint">借貸的${verb}不算${ar?'收入':'支出'}，只改變帳戶餘額。</p>`:`<div class="chips" role="radiogroup" aria-label="分類">${cs.length?cs.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===t?.cat?' checked':''}><span>${h(c.name)}</span></label>`).join(''):'<p class="hint" style="margin:0">尚無分類，請到設定新增。</p>'}</div>`}
+ ${d.loan?`<p class="hint">借貸的${verb}不算${ar?'收入':'支出'}，只改變帳戶餘額。</p>`:`<div class="cats" role="radiogroup" aria-label="分類">${cs.length?catChips(cs,t?.cat):'<p class="hint" style="margin:0">尚無分類，請到設定新增。</p>'}</div>`}
  <div class="row2"><label class="fld"><span>${ar?'存入帳戶':'付款帳戶'}</span><select id="f-acc">${accChoices(t?.acc||lastAcc())}</select></label><label class="fld"><span>日期</span><input type="date" id="f-date" value="${h(t?.date||today())}"></label></div>
  <label class="fld"><span>備註</span><input id="f-note" value="${h(t?.note||'')}" maxlength="80" autocomplete="off"></label>
  ${ph.html}
@@ -989,7 +1026,7 @@ function invImportSheet(){
  if(!need())return;
  if(!accs().length){toast('請先到設定新增帳戶');location.hash='setup';return}
  let list=[];
- const catOpts=sel=>'<option value="">選分類</option>'+cats('out').map(c=>opt(c.id,c.name,sel)).join('');
+ const catOpts=sel=>{const cs=cats('out'),rest=cs.filter(c=>!grpOf(c));return '<option value="">選分類</option>'+GRP.map(g=>[g[0],cs.filter(c=>c.grp===g[0])]).filter(x=>x[1].length).map(([n,a])=>`<optgroup label="${h(n)}">${a.map(c=>opt(c.id,c.name,sel)).join('')}</optgroup>`).join('')+rest.map(c=>opt(c.id,c.name,sel)).join('')};
  const body=`<p class="hint" style="margin:0 0 12px">從財政部「統一發票兌獎」App 或電子發票整合服務平台下載載具消費明細檔，再選擇檔案。已記過的發票（同發票號碼）會自動略過。</p>
  <label class="btn ghost addph">選擇發票檔<input type="file" id="iv-file" accept=".csv,.txt,text/csv,text/plain"></label><span id="iv-fname" class="small mute" style="margin-left:8px"></span>
  <div id="iv-body"></div>`;
