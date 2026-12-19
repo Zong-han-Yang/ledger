@@ -548,9 +548,9 @@ setup:{
   <div class="tools" style="margin-top:8px"><button class="btn ghost" type="button" id="s-check">檢查備份</button><button class="btn pri" type="button" id="s-go" hidden>確認還原</button></div><p id="s-msg" class="small"></p></details>
   <div class="tools" style="margin-top:20px;padding-top:12px;border-top:1px solid var(--rule)"><button class="btn ghost danger" type="button" id="s-out-g">登出 Google</button></div></section></div>
   <div class="grid"><section><h3>固定收支 <small><button class="btn ghost sm" type="button" id="s-addrec">新增</button></small></h3><p class="small mute">到了指定日期，打開記帳時會自動記入。可設每月（手機月租、房租）或每年（年繳保險、5 月綜所稅、牌照稅）。</p><div id="s-rec"></div></section>
-  <section><h3>分類與每月預算 <small><button class="btn ghost sm" type="button" id="s-addcat">新增分類</button></small></h3><div id="s-cat"></div></section></div></div></div>`,
+  <section><h3>分類與每月預算 <small><button class="btn ghost sm" type="button" id="s-addcat">新增分類</button> <button class="btn ghost sm" type="button" id="s-common">加入常用分類</button></small></h3><div id="s-cat"></div></section></div></div></div>`,
  bind(){
-  $('#s-addacc').onclick=()=>accSheet();$('#s-addcat').onclick=()=>catSheet();$('#s-addrec').onclick=()=>recSheet();
+  $('#s-addacc').onclick=()=>accSheet();$('#s-addcat').onclick=()=>catSheet();$('#s-common').onclick=addCommonCats;$('#s-addrec').onclick=()=>recSheet();
   $('#s-rec').onclick=e=>{const r=e.target.closest('[data-rec]');if(r)recSheet(find('recur',r.dataset.rec))};
   $('#s-acc').onclick=e=>{const r=e.target.closest('[data-acc]');if(r)accSheet(find('acc',r.dataset.acc))};
   $('#s-cat').onclick=e=>{const r=e.target.closest('[data-cat]');if(r)catSheet(find('cat',r.dataset.cat))};
@@ -589,6 +589,12 @@ function openSheet(title,body,onSave,extra){
  return f;
 }
 const need=()=>{if(!db){toast('尚未登入 Google，請先登入。');return false}return true};
+const COMMON_OUT=['早餐','午餐','晚餐','點心飲料','日用品','繳費（水電瓦斯電話網路）','交通','房租','保險','醫療','服飾','娛樂','人情交際','其他'];
+async function addCommonCats(){
+ const have=new Set(S.cat.filter(c=>c.kind==='out').map(c=>c.name));const add=COMMON_OUT.filter(n=>!have.has(n));
+ let i=0;for(const name of add)await put('cat',null,{name,kind:'out',budget:0,big:false,o:Date.now()+i++,hidden:false});
+ toast(add.length?'已加入 '+add.length+' 個常用分類（已有的同名分類跳過）':'常用分類都已經有了');
+}
 async function put(k,id,data){const c=db.collection(NAMES[k]);const ref=id?c.doc(id):c.doc();await ref.set(data);return ref.id}
 async function removeWithUndo(k,item,label,more=[]){
  const all=[[k,item],...more];
@@ -657,7 +663,8 @@ function txSheet(t,pre){
   const box=$('#f-cats');
   if(kind==='xfer')box.innerHTML='<p class="hint" style="margin:0">轉帳不算收入或支出。繳信用卡費請用「轉帳」：從銀行轉到信用卡。</p>';
   else{const cs=cats(kind,true).filter(c=>!c.hidden||c.id===t?.cat);const sel=t?.kind===kind&&cs.some(c=>c.id===t.cat)?t.cat:'';
-   box.innerHTML=cs.length?cs.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===sel?' checked':''}><span>${h(c.name)}</span></label>`).join(''):'<p class="hint" style="margin:0">尚無分類，請到設定新增。</p>'}
+   box.innerHTML=cs.length?cs.map(c=>`<label><input type="radio" name="cat" value="${h(c.id)}"${c.id===sel?' checked':''}><span>${h(c.name)}</span></label>`).join(''):`<p class="hint" style="margin:0">尚無分類，請到設定新增。${kind==='out'?' <button class="btn ghost sm" type="button" id="f-common">加入常用分類</button>':''}</p>`;
+   $('#f-common')?.addEventListener('click',async()=>{await addCommonCats();draw()})}
   $('#w-to').hidden=kind!=='xfer';$('#l-acc').textContent=kind==='xfer'?'轉出帳戶':'帳戶';
  };
  for(const r of f.querySelectorAll('input[name=kind]'))r.onchange=()=>{kind=r.value;draw()};
