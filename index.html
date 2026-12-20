@@ -328,9 +328,10 @@ const byDue=(a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||(a.date||'').lo
 // 應收付有選項目時用該分類的圖示，沒選時用對象名字的第一個字
 const dIco=d=>d.cat&&find('cat',d.cat)?catIco(d.cat):ico(d.who,hue(d.who));
 const dCat=d=>d.cat&&find('cat',d.cat)?h(catName(d.cat))+' · ':'';
-function loanTitle(t,d){if(!d)return '借貸';return d.dir==='ar'?(t.init?'借出':'收回借款'):(t.init?'借入':'償還借款')}
+function loanTitle(t,d){if(!d)return '借貸';if(!d.loan&&!t.init)return d.dir==='ar'?'收款':'付款';return d.dir==='ar'?(t.init?'借出':'收回借款'):(t.init?'借入':'償還借款')}
 // big = 勾了「不算日常支出」的分類（出資、買車頭期款等），仍算在 out 裡，但不列入平均支出
-function stats(m){let inc=0,out=0,big=0;const by={};for(const t of S.tx){if(!t.date||t.date.slice(0,7)!==m)continue;const a=+t.amt||0;if(t.kind==='in')inc+=a;else if(t.kind==='out'){out+=a;by[t.cat]=(by[t.cat]||0)+a;if(find('cat',t.cat)?.big)big+=a}}return{inc,out,by,big}}
+// 應收付的收款、付款（含舊資料記成收入／支出的）都不算收支
+function stats(m){let inc=0,out=0,big=0;const by={};for(const t of S.tx){if(!t.date||t.date.slice(0,7)!==m||t.debt)continue;const a=+t.amt||0;if(t.kind==='in')inc+=a;else if(t.kind==='out'){out+=a;by[t.cat]=(by[t.cat]||0)+a;if(find('cat',t.cat)?.big)big+=a}}return{inc,out,by,big}}
 function worth(){
  const b=balances();let assets=0,debt=0;
  for(const a of S.acc){const v=b[a.id]||0;if(a.type==='card')debt+=v;else assets+=v}
@@ -452,11 +453,11 @@ list:{
   if(af.dataset.o!==opts){af.innerHTML=opts;af.dataset.o=opts;af.value=cur}
   const q=$('#q').value.trim().toLowerCase(),kf=$('#kf').value,acc=af.value;
   const list=sortTx(S.tx.filter(t=>t.date?.slice(0,7)===month&&(!kf||t.kind===kf)&&(!acc||t.acc===acc||t.to===acc)&&(!q||[t.note,catName(t.cat),find('debt',t.debt)?.who,accName(t.acc),t.to?accName(t.to):'',String(t.amt)].join(' ').toLowerCase().includes(q))));
-  let inc=0,out=0;for(const t of list){if(t.kind==='in')inc+=+t.amt;else if(t.kind==='out')out+=+t.amt}
+  let inc=0,out=0;for(const t of list){if(t.debt)continue;if(t.kind==='in')inc+=+t.amt;else if(t.kind==='out')out+=+t.amt}
   $('#l-sum').textContent=`${list.length} 筆 · 收入 ${money(inc)} · 支出 ${money(out)}`;
   if(!list.length){$('#l-rows').innerHTML=`<p class="empty">這個月${q||kf||acc?'沒有符合條件的紀錄':'還沒有紀錄'}。</p>`;return}
   const days={};for(const t of list)(days[t.date]=days[t.date]||[]).push(t);
-  $('#l-rows').innerHTML=Object.keys(days).map(d=>{const o=days[d].reduce((s,t)=>s+(t.kind==='out'?+t.amt:0),0);return `<div class="day"><span>${h(dLabel(d))}</span><span class="num">${o?'支出 '+money(o):''}</span></div><ul class="rows">${days[d].map(txRow).join('')}</ul>`}).join('');
+  $('#l-rows').innerHTML=Object.keys(days).map(d=>{const o=days[d].reduce((s,t)=>s+(t.kind==='out'&&!t.debt?+t.amt:0),0);return `<div class="day"><span>${h(dLabel(d))}</span><span class="num">${o?'支出 '+money(o):''}</span></div><ul class="rows">${days[d].map(txRow).join('')}</ul>`}).join('');
  }
 },
 report:{
@@ -803,16 +804,15 @@ function debtSheet(d,dir0){
  let dir=d?.dir||dir0||'ar',loan=!!d?.loan;
  const ph=photoBox(d?.photos,'照片（借據、帳單、單據）');
  const dcs=cats('out',true).filter(c=>!c.hidden||c.id===d?.cat);
- const ics=cats('in',true).filter(c=>!c.hidden||c.id===d?.icat),ic0=(ics.find(c=>c.name==='別人轉帳')||ics[0])?.id;
  const body=`${d?`<p class="hint">${DIR[d.dir]} · ${d.loan?'借貸':'款項'}（建立後不能改類型）</p>`:`<div class="seg" role="radiogroup" aria-label="應收或應付">${['ar','ap'].map(k=>`<label><input type="radio" name="dd" value="${k}"${k===dir?' checked':''}><span>${DIR[k]}</span></label>`).join('')}</div>
- <div class="seg" role="radiogroup" aria-label="性質"><label><input type="radio" name="dl" value="0" checked><span>款項（算收支）</span></label><label><input type="radio" name="dl" value="1"><span>借貸、代墊</span></label></div>`}
+ <div class="seg" role="radiogroup" aria-label="性質"><label><input type="radio" name="dl" value="0" checked><span>款項</span></label><label><input type="radio" name="dl" value="1"><span>借貸、代墊</span></label></div>`}
  <p class="hint" id="h-dl"></p>
  <label class="fld"><span>對象</span><input id="f-who" value="${h(d?.who||'')}" maxlength="30" autocomplete="off"></label>
  <label class="fld big"><span>金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${d?h(d.amt):''}" placeholder="0"></label>
  <div class="fld"><span>項目（可不選）</span></div>
  <div class="cats" role="radiogroup" aria-label="項目">${dcs.length?`<div class="chips"><label><input type="radio" name="cat" value=""${d?.cat?'':' checked'}><span>不指定</span></label></div>`+catChips(dcs,d?.cat):'<p class="hint" style="margin:0 0 12px">還沒有支出分類，可到設定按「加入常用分類」。</p>'}</div>
  <label class="fld" id="w-lacc"><span id="l-lacc"></span><select id="f-lacc"><option value="">不經過帳戶（開始記帳前就發生）</option>${accChoices(d?it?.acc:lastAcc())}</select></label>
- <div class="row2"><label class="fld"><span id="l-pacc"></span><select id="f-pacc">${accChoices(d?.pacc||lastAcc())}</select></label><label class="fld" id="w-icat"><span>收款記成</span><select id="f-icat">${ics.length?ics.map(c=>opt(c.id,c.name,d?.icat||ic0)).join(''):'<option value="">（先到設定新增收入分類）</option>'}</select></label></div>
+ <label class="fld"><span id="l-pacc"></span><select id="f-pacc">${accChoices(d?.pacc||lastAcc())}</select></label>
  <div class="row2"><label class="fld"><span>發生日</span><input type="date" id="f-date" value="${h(d?.date||today())}"></label><label class="fld"><span>到期日（可不填）</span><input type="date" id="f-due" value="${h(d?.due||'')}"></label></div>
  <label class="fld"><span>備註</span><input id="f-note" value="${h(d?.note||'')}" maxlength="80" autocomplete="off"></label>
  ${ph.html}
@@ -822,9 +822,9 @@ function debtSheet(d,dir0){
   const amt=Math.round(num($('#f-amt').value)*100)/100;if(!(amt>0))return ['請輸入大於 0 的金額','#f-amt'];
   const paid=d?debtPaid(d.id):0;if(amt<paid)return ['金額不能小於已收付的 '+money(paid),'#f-amt'];
   const date=$('#f-date').value,due=$('#f-due').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return ['請選擇發生日','#f-date'];
-  const note=$('#f-note').value.trim(),lacc=loan?$('#f-lacc').value:'',cat=dlg.querySelector('input[name=cat]:checked')?.value||null,pacc=$('#f-pacc').value||null,icat=dir==='ar'&&!loan?$('#f-icat').value||null:null;
+  const note=$('#f-note').value.trim(),lacc=loan?$('#f-lacc').value:'',cat=dlg.querySelector('input[name=cat]:checked')?.value||null,pacc=$('#f-pacc').value||null;
   let id;
-  const n=await ph.save(async photos=>{id=await put('debt',d?.id,{dir,loan,who,amt,cat,pacc,icat,date,due:due||null,note,photos,o:d?.o??Date.now(),ts:d?.ts||Date.now()})});
+  const n=await ph.save(async photos=>{id=await put('debt',d?.id,{dir,loan,who,amt,cat,pacc,date,due:due||null,note,photos,o:d?.o??Date.now(),ts:d?.ts||Date.now()})});
   if(typeof n==='string')return n;
   if(lacc){await put('tx',it?.id,{kind:'loan',flow:dir==='ar'?'out':'in',amt,acc:lacc,to:null,cat:null,date,note,debt:id,init:true,photos:[],ts:it?.ts||Date.now()});ls('lastAcc',lacc)}
   else if(it)await db.collection(NAMES.tx).doc(it.id).delete();
@@ -832,8 +832,8 @@ function debtSheet(d,dir0){
  },d?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
  const sync=()=>{
   if(!d){dir=dlg.querySelector('input[name=dd]:checked').value;loan=dlg.querySelector('input[name=dl]:checked').value==='1'}
-  $('#w-lacc').hidden=!loan;$('#l-pacc').textContent=dir==='ar'?'收款存入帳戶':'付款帳戶';$('#w-icat').hidden=dir!=='ar'||loan;$('#l-lacc').textContent=dir==='ar'?'借出帳戶（錢從哪個帳戶出去）':'借入帳戶（錢進到哪個帳戶）';
-  $('#h-dl').textContent=loan?'借貸：借出、借入、收回、還款都只改帳戶餘額，不算收入或支出。'+(dir==='ar'?'幫公司代墊費用、等公司還款也選這個：對象填公司，借出帳戶選當初付錢的帳戶或信用卡。':''):(dir==='ar'?'款項：收款時記成收入（例：別人欠你的錢）。幫公司代墊費用請改選「借貸」，才不會重複算成支出和收入。':'款項：付款時記成支出（例：還沒繳的帳單）。');
+  $('#w-lacc').hidden=!loan;$('#l-pacc').textContent=dir==='ar'?'收款存入帳戶':'付款帳戶';$('#l-lacc').textContent=dir==='ar'?'借出帳戶（錢從哪個帳戶出去）':'借入帳戶（錢進到哪個帳戶）';
+  $('#h-dl').textContent=loan?'借貸：借出、借入、收回、還款都只改帳戶餘額，不算收入或支出。'+(dir==='ar'?'幫公司代墊費用、等公司還款也選這個：對象填公司，借出帳戶選當初付錢的帳戶或信用卡。':''):(dir==='ar'?'款項：別人欠你的錢。收款只改帳戶餘額，不算收入。':'款項：你欠別人的錢（例：還沒繳的帳單）。付款只改帳戶餘額，不算支出。');
  };
  for(const r of f.querySelectorAll('input[name=dd],input[name=dl]'))r.onchange=sync;sync();
  ph.bind();
@@ -861,9 +861,9 @@ function debtPicker(){
 // 勾選＝剩餘金額全部收款／付款，用表單設定的帳戶與分類；缺帳戶或分類時改開收款表單
 async function quickSettle(d){
  if(!need()||!d)return;const i=debtInfo(d);if(i.done)return;
- const ar=d.dir==='ar',ck=ar?'in':'out',a=find('acc',d.pacc),cat=d.loan?null:ar?d.icat:d.cat;
- if(!a||a.hidden||!d.loan&&!find('cat',cat)){paySheet(d);return}
- try{const id=await put('tx',null,{kind:d.loan?'loan':ck,flow:d.loan?ck:null,amt:i.left,acc:a.id,to:null,cat,date:today(),note:'',debt:d.id,init:false,photos:[],ts:Date.now()});
+ const ar=d.dir==='ar',ck=ar?'in':'out',a=find('acc',d.pacc);
+ if(!a||a.hidden){paySheet(d);return}
+ try{const id=await put('tx',null,{kind:'loan',flow:ck,amt:i.left,acc:a.id,to:null,cat:null,date:today(),note:'',debt:d.id,init:false,photos:[],ts:Date.now()});
   toast(`${d.who} 已${ar?'收款':'付款'} ${money(i.left)}（${ar?'存入':'從'} ${a.name}${ar?'':' 付出'}）`,'復原',async()=>{try{await db.collection(NAMES.tx).doc(id).delete();toast('已復原')}catch(e){toast(errMsg(e))}})}
  catch(e){toast(errMsg(e))}
 }
@@ -872,11 +872,12 @@ function paySheet(d,t){
  if(!accs().length){toast('請先到設定新增帳戶');location.hash='setup';return}
  const i=debtInfo(d),max=Math.round((i.left+(t?+t.amt:0))*100)/100,ar=d.dir==='ar',verb=ar?'收款':'付款';
  if(!t&&i.done)return toast('這筆已結清');
- const ck=ar?'in':'out',cs=cats(ck,true).filter(c=>!c.hidden||c.id===t?.cat);
+ const ck=ar?'in':'out';
  const ph=photoBox(t?.photos,'照片（收據、匯款截圖）');
  const body=`<p class="hint num">${h(d.who)} · ${DIR[d.dir]}${d.loan?'借貸':'款項'} · 總額 ${money(i.amt)} · 已${ar?'收':'付'} ${money(i.paid)} · 尚欠 ${money(i.left)}</p>
  <label class="fld big"><span>${verb}金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${h(t?t.amt:i.left)}"></label>
- ${d.loan?`<p class="hint">借貸的${verb}不算${ar?'收入':'支出'}，只改變帳戶餘額。</p>`:`<div class="cats" role="radiogroup" aria-label="分類">${cs.length?catChips(cs,t?.cat||(ck==='out'?d.cat:d.icat)):'<p class="hint" style="margin:0">尚無分類，請到設定新增。</p>'}</div>`}
+ <p class="hint">應收應付的${verb}不算${ar?'收入':'支出'}，只改變帳戶餘額。</p>
+
  <div class="row2"><label class="fld"><span>${ar?'存入帳戶':'付款帳戶'}</span><select id="f-acc">${accChoices(t?.acc||(find('acc',d.pacc)?d.pacc:lastAcc()))}</select></label><label class="fld"><span>日期</span><input type="date" id="f-date" value="${h(t?.date||today())}"></label></div>
  <label class="fld"><span>備註</span><input id="f-note" value="${h(t?.note||'')}" maxlength="80" autocomplete="off"></label>
  ${ph.html}
@@ -884,11 +885,10 @@ function paySheet(d,t){
  openSheet((t?'編輯':'')+verb+'：'+d.who,body,async()=>{
   const amt=Math.round(num($('#f-amt').value)*100)/100;if(!(amt>0))return ['請輸入大於 0 的金額','#f-amt'];
   if(amt>max)return ['超過尚欠的 '+money(max),'#f-amt'];
-  const cat=d.loan?null:dlg.querySelector('input[name=cat]:checked')?.value;if(!d.loan&&!cat)return '請選擇分類';
   const acc=$('#f-acc').value,date=$('#f-date').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return '請選擇日期';
   const{id,...old}=t||{};
   const note=$('#f-note').value.trim();
-  const n=await ph.save(photos=>put('tx',t?.id,{...old,kind:d.loan?'loan':ck,flow:d.loan?ck:null,amt,acc,to:null,cat,date,note,debt:d.id,init:false,photos,ts:old.ts||Date.now()}));
+  const n=await ph.save(photos=>put('tx',t?.id,{...old,kind:'loan',flow:ck,amt,acc,to:null,cat:null,date,note,debt:d.id,init:false,photos,ts:old.ts||Date.now()}));
   if(typeof n==='string')return n;
   ls('lastAcc',acc);toast(`已${verb} ${money(amt)}`+(amt>=max?'，這筆已結清':'')+phNote(n));
  },t?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
