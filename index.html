@@ -178,7 +178,9 @@ textarea{min-height:120px;font:13px/1.4 ui-monospace,Consolas,monospace}
 dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(520px,100vw);max-height:92dvh;overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;border-radius:24px}
 /* iPhone Safari 的日期欄有內建最小寬度，會把視窗撐寬而能左右滑動 */
 input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;display:block}
-html{overflow-x:hidden}dialog form{max-width:100%;overflow-x:clip}dialog input,dialog select{max-width:100%}
+html{overflow-x:hidden}dialog form{max-width:100%;overflow-x:clip}
+/* iPhone 上 overflow-x:hidden 擋不住手指左右滑；內容包一層 overflow:hidden（非捲動）讓視窗不可能比畫面寬。padding 留給焦點外框 */
+.sb{overflow:hidden;padding:6px;margin:-6px;min-width:0}dialog input,dialog select{max-width:100%}
 input::-webkit-date-and-time-value{text-align:left;min-height:1.5em}
 dialog::backdrop{background:rgb(20 24 40/.45)}
 @media(max-width:600px){dialog{margin:auto 0 0;width:100vw;max-width:100vw;border-radius:24px 24px 0 0}dialog form::before{content:"";display:block;width:40px;height:5px;border-radius:999px;background:var(--rule);margin:-8px auto 10px}}
@@ -616,7 +618,7 @@ setup:{
 /* ---------- 編輯視窗 ---------- */
 function errMsg(e){const c=e?.code;if(c==='quota_exceeded')return '資料庫空間已滿，請刪除部分舊資料後再試。';if(c==='invalid_argument')return '沒有寫入權限，或資料格式不正確。';return '儲存失敗（'+(c||e?.message||e)+'），請稍後再試。'}
 function openSheet(title,body,onSave,extra){
- dlg.innerHTML=`<form id="sf" novalidate><div class="sh"><h3 id="sh-t">${h(title)}</h3><button type="button" class="x" data-close aria-label="關閉">×</button></div>${body}<p class="err" id="serr" role="alert"></p><div class="act">${extra||''}<span class="sp"></span><button type="button" class="btn ghost" data-close>取消</button><button class="btn pri" type="submit" id="s-save">儲存</button></div></form>`;
+ dlg.innerHTML=`<form id="sf" novalidate><div class="sh"><h3 id="sh-t">${h(title)}</h3><button type="button" class="x" data-close aria-label="關閉">×</button></div><div class="sb">${body}</div><p class="err" id="serr" role="alert"></p><div class="act">${extra||''}<span class="sp"></span><button type="button" class="btn ghost" data-close>取消</button><button class="btn pri" type="submit" id="s-save">儲存</button></div></form>`;
  const f=$('#sf');
  // onSave 回傳：字串 = 一般錯誤；[訊息, 欄位選擇器] = 顯示在該欄位下方；{caution:訊息} = 黃色提醒，再按「仍要儲存」即可
  f.onsubmit=async e=>{e.preventDefault();const sv=$('#s-save');if(sv.disabled)return;
