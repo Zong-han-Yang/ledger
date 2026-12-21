@@ -124,6 +124,15 @@ details.calc{margin-top:6px}details.calc summary{cursor:pointer;font-size:14px;c
 .picker b{font:700 20px var(--font);min-width:8em;text-align:center}
 .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .tools input,.tools select{flex:1 1 160px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;background:var(--card);border-radius:18px;padding:10px;box-shadow:var(--shadow);margin-bottom:10px}
+.cal .wd{text-align:center;font-size:12px;color:var(--mute);font-weight:600}
+.cd{border:0;background:var(--panel);border-radius:10px;min-height:54px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;min-width:0;font-variant-numeric:tabular-nums}
+.cd b{font-size:14px;font-weight:600;line-height:1.3}
+.cd span{font-size:11px;line-height:1.25;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cd.no{background:transparent;color:var(--mute)}
+.cd.today b{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
+.cd[aria-pressed=true]{background:var(--acc);color:var(--on-acc)}.cd[aria-pressed=true] span,.cd[aria-pressed=true] b{color:inherit}
+@media(min-width:900px){.lgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:22px;align-items:start}.lgrid .cal{position:sticky;top:76px}.cd{min-height:64px}.cd span{font-size:12px}}
 
 .btn{white-space:nowrap;border:0;background:var(--panel);padding:0 18px;min-height:44px;font-weight:700;cursor:pointer;border-radius:999px}
 .btn.pri{background:var(--acc);color:var(--on-acc)}
@@ -237,6 +246,7 @@ const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const thisM=()=>today().slice(0,7);
 month=thisM();
+let selDay='';// 明細月曆選中的日期；空字串 = 整月
 const shiftM=(m,k)=>{let[y,mo]=m.split('-').map(Number);mo+=k;while(mo<1){mo+=12;y--}while(mo>12){mo-=12;y++}return y+'-'+pad(mo)};
 const mLabel=m=>{const[y,mo]=m.split('-');return y+' 年 '+(+mo)+' 月'};
 const mIdx=m=>{const[y,mo]=m.split('-').map(Number);return y*12+mo-1};
@@ -444,18 +454,29 @@ home:{
  }
 },
 list:{
- shell:()=>`<div class="band"><div class="wrap">${picker()}<div class="tools"><input id="q" type="search" placeholder="搜尋" aria-label="搜尋分類、備註、帳戶"><select id="kf" aria-label="類型"><option value="">全部類型</option><option value="out">支出</option><option value="in">收入</option><option value="xfer">轉帳</option><option value="loan">借貸</option></select><select id="af" aria-label="帳戶"></select><button class="btn ghost" type="button" id="l-inv">匯入載具發票</button></div><p id="l-sum" class="mute small num"></p><div id="l-rows"></div></div></div>`,
- bind(){bindPicker();bindTxRows($('#l-rows'));$('#l-inv').onclick=invImportSheet;for(const id of['q','kf','af'])$('#'+id).oninput=()=>VIEWS.list.fill()},
+ shell:()=>`<div class="band"><div class="wrap">${picker()}<div class="tools"><input id="q" type="search" placeholder="搜尋" aria-label="搜尋分類、備註、帳戶"><select id="kf" aria-label="類型"><option value="">全部類型</option><option value="out">支出</option><option value="in">收入</option><option value="xfer">轉帳</option><option value="loan">借貸</option></select><select id="af" aria-label="帳戶"></select><button class="btn ghost" type="button" id="l-inv">匯入載具發票</button><button class="btn ghost" type="button" id="l-xls">匯出 Excel</button></div><div class="lgrid"><div id="l-cal"></div><div><p id="l-sum" class="mute small num"></p><div id="l-rows"></div></div></div></div></div>`,
+ bind(){bindPicker();bindTxRows($('#l-rows'));$('#l-inv').onclick=invImportSheet;$('#l-xls').onclick=xlsxSheet;for(const id of['q','kf','af'])$('#'+id).oninput=()=>VIEWS.list.fill();
+  $('#l-cal').onclick=e=>{const b=e.target.closest('[data-day]');if(!b)return;selDay=selDay===b.dataset.day?'':b.dataset.day;VIEWS.list.fill()};
+  $('#l-sum').onclick=e=>{if(e.target.closest('[data-all]')){selDay='';VIEWS.list.fill()}}},
  fill(){
   $('#m-lab').textContent=mLabel(month);
   const af=$('#af'),cur=af.value;
   const opts='<option value="">全部帳戶</option>'+accs(true).map(a=>`<option value="${h(a.id)}">${h(a.name)}</option>`).join('');
   if(af.dataset.o!==opts){af.innerHTML=opts;af.dataset.o=opts;af.value=cur}
   const q=$('#q').value.trim().toLowerCase(),kf=$('#kf').value,acc=af.value;
-  const list=sortTx(S.tx.filter(t=>t.date?.slice(0,7)===month&&(!kf||t.kind===kf)&&(!acc||t.acc===acc||t.to===acc)&&(!q||[t.note,catName(t.cat),find('debt',t.debt)?.who,accName(t.acc),t.to?accName(t.to):'',String(t.amt)].join(' ').toLowerCase().includes(q))));
+  const base=sortTx(S.tx.filter(t=>t.date?.slice(0,7)===month&&(!kf||t.kind===kf)&&(!acc||t.acc===acc||t.to===acc)&&(!q||[t.note,catName(t.cat),find('debt',t.debt)?.who,accName(t.acc),t.to?accName(t.to):'',String(t.amt)].join(' ').toLowerCase().includes(q))));
+  // 月曆：每天的支出、收入（應收付不算），跟著上方篩選條件
+  const per={};for(const t of base){const p=per[t.date]=per[t.date]||{o:0,i:0,n:0};p.n++;if(t.debt)continue;if(t.kind==='out')p.o+=+t.amt;else if(t.kind==='in')p.i+=+t.amt}
+  const[y,mo]=month.split('-').map(Number),first=new Date(y,mo-1,1).getDay(),dim=new Date(y,mo,0).getDate(),td=today(),sd=selDay.slice(0,7)===month?selDay:'';
+  const cm=n=>n>=1e4?Math.round(n/1e3)/10+'萬':Math.round(n).toLocaleString('en-US');
+  let cal='日一二三四五六'.split('').map(w=>`<span class="wd" aria-hidden="true">${w}</span>`).join('')+'<span></span>'.repeat(first);
+  for(let d=1;d<=dim;d++){const ds=month+'-'+pad(d),p=per[ds];
+   cal+=`<button type="button" class="cd${p?'':' no'}${ds===td?' today':''}" data-day="${ds}" aria-pressed="${ds===sd}" aria-label="${mo} 月 ${d} 日${p?.o?'，支出 '+money(p.o):''}${p?.i?'，收入 '+money(p.i):''}${p?'，'+p.n+' 筆':''}"><b>${d}</b>${p?.o?`<span class="out">−${cm(p.o)}</span>`:''}${p?.i?`<span class="in">+${cm(p.i)}</span>`:''}${p&&!p.o&&!p.i?`<span class="mute">${p.n} 筆</span>`:''}</button>`}
+  $('#l-cal').innerHTML=`<div class="cal">${cal}</div>`;
+  const list=sd?base.filter(t=>t.date===sd):base;
   let inc=0,out=0;for(const t of list){if(t.debt)continue;if(t.kind==='in')inc+=+t.amt;else if(t.kind==='out')out+=+t.amt}
-  $('#l-sum').textContent=`${list.length} 筆 · 收入 ${money(inc)} · 支出 ${money(out)}`;
-  if(!list.length){$('#l-rows').innerHTML=`<p class="empty">這個月${q||kf||acc?'沒有符合條件的紀錄':'還沒有紀錄'}。</p>`;return}
+  $('#l-sum').innerHTML=(sd?`<b>${h(dLabel(sd))}</b> · `:'')+`${list.length} 筆 · 收入 ${money(inc)} · 支出 ${money(out)}`+(sd?' <button type="button" class="btn link" data-all>看整月</button>':'');
+  if(!list.length){$('#l-rows').innerHTML=`<p class="empty">${sd?'這天':'這個月'}${q||kf||acc?'沒有符合條件的紀錄':'還沒有紀錄'}。</p>`;return}
   const days={};for(const t of list)(days[t.date]=days[t.date]||[]).push(t);
   $('#l-rows').innerHTML=Object.keys(days).map(d=>{const o=days[d].reduce((s,t)=>s+(t.kind==='out'&&!t.debt?+t.amt:0),0);return `<div class="day"><span>${h(dLabel(d))}</span><span class="num">${o?'支出 '+money(o):''}</span></div><ul class="rows">${days[d].map(txRow).join('')}</ul>`}).join('');
  }
@@ -1003,6 +1024,72 @@ async function downloadBackup(){
  if(!dl){copyBackup();return}
  try{await dl.save({filename:'記帳備份_'+today().replace(/-/g,'')+'.json',data:backupJSON()});toast('已下載備份')}
  catch(e){toast('沒有下載，改用「複製備份內容」');}
+}
+/* ---------- 匯出 Excel（.xlsx）：自己組 OOXML + 不壓縮的 zip，不載入外部程式庫 ---------- */
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=~0;for(const x of b)c=CRCT[(c^x)&255]^(c>>>8);return ~c>>>0};
+function zipStore(files){
+ const te=new TextEncoder(),out=[],cen=[],now=new Date(),dd=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();let off=0;
+ for(const[name,str]of files){
+  const n=te.encode(name),d=te.encode(str),c=crc32(d);
+  const l=new DataView(new ArrayBuffer(30));l.setUint32(0,0x04034b50,true);l.setUint16(4,20,true);l.setUint16(6,0x800,true);l.setUint16(12,dd,true);l.setUint32(14,c,true);l.setUint32(18,d.length,true);l.setUint32(22,d.length,true);l.setUint16(26,n.length,true);
+  const k=new DataView(new ArrayBuffer(46));k.setUint32(0,0x02014b50,true);k.setUint16(4,20,true);k.setUint16(6,20,true);k.setUint16(8,0x800,true);k.setUint16(14,dd,true);k.setUint32(16,c,true);k.setUint32(20,d.length,true);k.setUint32(24,d.length,true);k.setUint16(28,n.length,true);k.setUint32(42,off,true);
+  out.push(l,n,d);cen.push(k,n);off+=30+n.length+d.length}
+ const cs=cen.reduce((s,x)=>s+x.byteLength,0),e=new DataView(new ArrayBuffer(22));
+ e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...out,...cen,e],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xe=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
+const xcol=i=>{let s='';for(i++;i;i=(i-1)/26|0)s=String.fromCharCode(65+(i-1)%26)+s;return s};
+// 儲存格：字串、數字、{v,s} 或 {f,s}；s = styles 的 cellXfs 編號（1 粗體、2 千分位、3 百分比、4 粗體千分位）
+function sheetXml(rows,widths){
+ const body=rows.map((r,ri)=>`<row r="${ri+1}">${r.map((c,ci)=>{if(c==null||c==='')return '';const o=typeof c==='object'?c:{v:c},ref=xcol(ci)+(ri+1),s=o.s?` s="${o.s}"`:'';
+  return o.f?`<c r="${ref}"${s}><f>${xe(o.f)}</f></c>`:typeof o.v==='number'?`<c r="${ref}"${s}><v>${o.v}</v></c>`:`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xe(o.v)}</t></is></c>`}).join('')}</row>`).join('');
+ return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData></worksheet>`;
+}
+function buildXlsx(sheets){// sheets: [[名稱, rows, widths]]
+ const M='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',P='http://schemas.openxmlformats.org/package/2006/relationships',X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+ return zipStore([
+  ['[Content_Types].xml',`${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+  ['_rels/.rels',`${X}<Relationships xmlns="${P}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+  ['xl/workbook.xml',`${X}<workbook xmlns="${M}" xmlns:r="${R}"><sheets>${sheets.map((s,i)=>`<sheet name="${xe(s[0])}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`],
+  ['xl/_rels/workbook.xml.rels',`${X}<Relationships xmlns="${P}">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${R}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+  ['xl/styles.xml',`${X}<styleSheet xmlns="${M}"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts><fonts count="2"><font><sz val="12"/><name val="Microsoft JhengHei"/></font><font><b/><sz val="12"/><name val="Microsoft JhengHei"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+  ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml(s[1],s[2])])]);
+}
+function ledgerXlsx(txs,label){
+ const B=v=>({v,s:1}),N=v=>({v:Math.round(+v||0),s:2}),T=v=>({v:Math.round(+v||0),s:4}),PC=v=>({v,s:3});
+ const rows=[['日期','類型','總類','分類／項目','收入','支出','其他金額','帳戶','轉入帳戶','對象','備註'].map(B)];
+ let inc=0,out=0;const byOut={},byIn={};
+ for(const t of sortTx(txs).reverse()){
+  const d=t.debt?find('debt',t.debt):null,counted=!t.debt&&(t.kind==='in'||t.kind==='out'),cid=t.kind==='in'||t.kind==='out'?t.cat:d?.cat,c=cid?find('cat',cid):null,a=+t.amt||0;
+  if(counted){if(t.kind==='in'){inc+=a;byIn[t.cat]=(byIn[t.cat]||0)+a}else{out+=a;byOut[t.cat]=(byOut[t.cat]||0)+a}}
+  rows.push([t.date||'',t.kind==='xfer'?'轉帳':t.kind==='loan'?loanTitle(t,d):KIND[t.kind]||'',c?.kind==='out'?c.grp||'':'',cid?catName(cid):'',counted&&t.kind==='in'?N(a):'',counted&&t.kind==='out'?N(a):'',counted?'':N(a),t.acc?accName(t.acc):'',t.to?accName(t.to):'',d?.who||'',t.note||'']);
+ }
+ const n=rows.length;rows.push([B('合計'),'','','',{f:`SUM(E2:E${n})`,s:4},{f:`SUM(F2:F${n})`,s:4},{f:`SUM(G2:G${n})`,s:4}]);
+ rows.push(['說明：收入、支出欄只算一般收支；轉帳與應收應付的收款、付款列在「其他金額」，不算收支。']);
+ const sum=[['項目','分類','金額','占比'].map(B),['期間',label],[]];
+ const og={};for(const[id,v]of Object.entries(byOut)){const g=find('cat',id)?.grp||'（未分總類）';(og[g]=og[g]||[]).push([id,v])}
+ sum.push([B('支出')]);
+ for(const[g,a]of Object.entries(og).sort((x,y)=>y[1].reduce((s,z)=>s+z[1],0)-x[1].reduce((s,z)=>s+z[1],0))){const gt=a.reduce((s,z)=>s+z[1],0);
+  sum.push([B(g),'小計',T(gt),PC(out?gt/out:0)]);for(const[id,v]of a.sort((x,y)=>y[1]-x[1]))sum.push(['',catName(id),N(v),PC(out?v/out:0)])}
+ sum.push([B('支出合計'),'',T(out),PC(out?1:0)],[],[B('收入')]);
+ for(const[id,v]of Object.entries(byIn).sort((x,y)=>y[1]-x[1]))sum.push(['',catName(id),N(v),PC(inc?v/inc:0)]);
+ sum.push([B('收入合計'),'',T(inc),PC(inc?1:0)],[],[B('結餘'),'收入 − 支出',T(inc-out)]);
+ return buildXlsx([['明細',rows,[12,10,10,14,11,11,11,14,14,10,32]],['分類彙總',sum,[14,16,13,9]]]);
+}
+function xlsxSheet(){
+ if(!S.tx.length)return toast('還沒有紀錄可以匯出');
+ openSheet('匯出 Excel',`<p class="hint" style="margin:0 0 12px">下載 .xlsx 檔，含「明細」與「分類彙總」兩張工作表。照片不會放進檔案。</p>
+  <label class="fld" style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><input type="radio" name="xr" value="m" checked style="width:auto;min-height:0"> ${h(mLabel(month))}</label>
+  <label class="fld" style="display:flex;gap:10px;align-items:center"><input type="radio" name="xr" value="all" style="width:auto;min-height:0"> 全部紀錄（${S.tx.length} 筆）</label>`,f=>{
+  const all=f.xr.value==='all',txs=all?S.tx:S.tx.filter(t=>t.date?.slice(0,7)===month);
+  if(!txs.length)return `${mLabel(month)}沒有紀錄，請改選「全部紀錄」`;
+  const ds=txs.map(t=>t.date).filter(Boolean).sort(),label=all?`${ds[0]||''} ～ ${ds.at(-1)||''}`:mLabel(month);
+  const u=URL.createObjectURL(ledgerXlsx(txs,label)),a=document.createElement('a');
+  a.href=u;a.download=all?`記帳_全部_${today().replace(/-/g,'')}.xlsx`:`記帳_${month}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+  toast(`已下載 ${txs.length} 筆`)});
+ $('#s-save').textContent='下載';
 }
 async function copyBackup(){
  const t=$('#s-out');t.value=backupJSON();t.hidden=false;
