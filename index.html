@@ -133,7 +133,7 @@ details.calc{margin-top:6px}details.calc summary{cursor:pointer;font-size:14px;c
 .cd.today b{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
 .cd[aria-pressed=true]{background:var(--acc);color:var(--on-acc)}.cd[aria-pressed=true] span,.cd[aria-pressed=true] b{color:inherit}
 .minical{background:var(--panel);border-radius:14px;padding:6px 8px 4px;margin:-4px 0 12px}
-.mch{display:flex;align-items:center;gap:6px}.mch b{flex:1;text-align:center;font-size:15px}
+.mch{display:flex;align-items:center;gap:6px}.mch b{flex:1;min-width:0;text-align:center;font-size:15px;white-space:nowrap}.mch .icon{flex:none}
 .mcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
 .mcal .wd{font-size:12px;color:var(--mute);font-weight:600;padding-top:4px}
 .md{border:0;background:transparent;min-height:38px;border-radius:10px;cursor:pointer;font-size:15px;font-variant-numeric:tabular-nums;position:relative;padding:0}
@@ -175,7 +175,10 @@ textarea{min-height:120px;font:13px/1.4 ui-monospace,Consolas,monospace}
 .legend{display:flex;gap:16px;font-size:14px;color:var(--mute);margin:6px 0}
 .legend i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:50%}
 
-dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(520px,100vw);max-height:92dvh;overflow:auto;border-radius:24px}
+dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(520px,100vw);max-height:92dvh;overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;border-radius:24px}
+/* iPhone Safari 的日期欄有內建最小寬度，會把視窗撐寬而能左右滑動 */
+input[type=date],input[type=month]{-webkit-appearance:none;appearance:none;min-width:0;display:block}
+input::-webkit-date-and-time-value{text-align:left;min-height:1.5em}
 dialog::backdrop{background:rgb(20 24 40/.45)}
 @media(max-width:600px){dialog{margin:auto 0 0;width:100vw;max-width:100vw;border-radius:24px 24px 0 0}dialog form::before{content:"";display:block;width:40px;height:5px;border-radius:999px;background:var(--rule);margin:-8px auto 10px}}
 dialog form{padding:18px max(18px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px))}
@@ -193,6 +196,7 @@ dialog form{padding:18px max(18px,env(safe-area-inset-left,0px)) calc(18px + env
 .seg input:checked+span{background:var(--segon);color:var(--ink);box-shadow:var(--shadow)}
 .seg input:focus-visible+span,.chips input:focus-visible+span{outline:3px solid var(--acc);outline-offset:-3px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{border:1px dashed var(--rule);background:var(--card);min-height:40px;padding:0 14px;border-radius:999px;cursor:pointer;font-size:15px}.chip:hover{background:var(--panel)}
 .chips label{position:relative}
 .chips span{display:flex;align-items:center;min-height:40px;padding:0 16px;background:var(--panel);border-radius:999px;cursor:pointer;font-size:15px}
 .chips input:checked+span{background:var(--acc);color:var(--on-acc);font-weight:700}
@@ -397,7 +401,8 @@ const GRP=[
  ['居住繳費','#8a6514','<path d="M4 11l8-6 8 6v9H4zM13 10l-2 4h3l-2 4"/>',['房租','水電瓦斯','電話網路']],
  ['醫療保險','#8b4a7a','<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM12 9v6M9 12h6"/>',['看診藥品','保險']],
  ['購物','#a3475e','<path d="M3 12V4h8l10 10-7 7zM7.5 7.5h.01"/>',['服飾','3C 家電']],
- ['娛樂','#5f6bb0','<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v10"/>',['休閒娛樂','旅遊']],
+ ['娛樂','#5f6bb0','<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v10"/>',['休閒娛樂','旅遊','App 訂閱','影音串流']],
+ ['投資理財','#56607a','<path d="M4 18l5-6 4 3 7-8M15 7h5v5"/>',['定期定額']],
  ['人情交際','#5d6b26','<path d="M4 10h16v4H4zM6 14v6h12v-6M12 10v10M12 10C10 6 6 6 7 9s5 1 5 1 4 2 5-1-3-3-5 1"/>',['聚餐','禮金禮品']],
  ['其他','#655a52','<path stroke-width="3" d="M6 12h.01M12 12h.01M18 12h.01"/>',['雜項']]];
 const grpOf=c=>GRP.find(g=>g[0]===c?.grp);
@@ -424,7 +429,7 @@ function txRow(t){
  const io=t.kind==='loan'?t.flow:t.kind;
  const amt=(io==='out'?'−':io==='in'?'+':'')+money(t.amt).replace('−','');
  const ic=isX?xIco('xfer'):t.kind==='loan'?xIco('loan'):catIco(t.cat);
- return `<li class="tap" data-tx="${h(t.id)}" tabindex="0" role="button">${ic}<div class="grow"><b>${h(title)}</b><span>${h(sub)}${t.note?' · '+h(t.note):''}</span></div>${t.rec?'<span class="pic">固定</span>':''}${t.inv?'<span class="pic">發票</span>':''}${t.photos?.length?`<span class="pic">照片 ${t.photos.length}</span>`:''}<span class="amt ${io==='out'?'out':io==='in'?'in':''}">${h(amt)}</span></li>`;
+ return `<li class="tap" data-tx="${h(t.id)}" tabindex="0" role="button">${ic}<div class="grow"><b>${h(title)}</b><span>${h(sub)}${t.note?' · '+h(t.note):''}</span></div>${t.rec?'<span class="pic">自動</span>':''}${t.inv?'<span class="pic">發票</span>':''}${t.photos?.length?`<span class="pic">照片 ${t.photos.length}</span>`:''}<span class="amt ${io==='out'?'out':io==='in'?'in':''}">${h(amt)}</span></li>`;
 }
 function bindTxRows(root){
  const open=li=>{const t=li&&find('tx',li.dataset.tx);if(t)openTx(t)};
@@ -441,8 +446,12 @@ const sortTx=a=>[...a].sort((x,y)=>(y.date||'').localeCompare(x.date||'')||(y.ts
 
 const VIEWS={
 home:{
- shell:()=>`<div class="hero band"><div class="wrap"><div id="h-hero"></div></div></div><div class="band"><div class="wrap grid two"><div class="grid"><section id="h-inbox" hidden></section><section id="h-recent"></section></div><div class="grid"><section id="h-worth"></section><section id="h-bud"></section></div></div></div>`,
+ shell:()=>`<div class="hero band"><div class="wrap"><div id="h-hero"></div></div></div><div class="band"><div class="wrap grid two"><div class="grid"><section id="h-inbox" hidden></section><section id="h-recent"></section></div><div class="grid"><section id="h-worth"></section><section id="h-auto"></section><section id="h-bud"></section></div></div></div>`,
  bind(){bindTxRows($('#h-recent'));
+  $('#h-auto').onclick=e=>{const b=e.target.closest('[data-rec],[data-addrec],[data-goauto]');if(!b)return;e.preventDefault();
+   if(b.dataset.rec!=null)return recSheet(find('recur',b.dataset.rec));if(b.dataset.addrec!=null)return recSheet();
+   location.hash='setup';setTimeout(()=>$('#autopay')?.scrollIntoView({block:'start'}),60)};
+  $('#h-auto').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-rec]')){e.preventDefault();e.target.click()}};
   const ib=$('#h-inbox');ib.onclick=e=>{const li=e.target.closest('[data-ib]');if(li)confirmInbox(li.dataset.ib)};
   ib.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-ib]')){e.preventDefault();confirmInbox(e.target.dataset.ib)}}},
  fill(){
@@ -469,6 +478,12 @@ home:{
    ${dt.ar?`<a href="#debts"><span>應收未收</span><b class="num in">${money(dt.ar)}</b></a>`:''}${dt.ap?`<a href="#debts"><span>應付未付</span><b class="num out">${money(dt.ap)}</b></a>`:''}</div>
    ${w.debt?'<p class="small mute" style="margin:0 0 8px">淨資產 = 現金與存款 − 信用卡未繳。</p>':''}
    <ul class="rows">${accs().map(a=>`<li><div class="grow"><b>${h(a.name)}</b><span>${TYPE[a.type]||''}</span></div><span class="amt ${(w.b[a.id]||0)<0?'out':''}">${money(w.b[a.id]||0)}</span></li>`).join('')}</ul>`;
+  // 本月自動扣繳：扣款日已到的在打開記帳時就會自動記入
+  const td=today(),au=S.recur.filter(r=>!r.paused&&recDue(r,m)).flatMap(r=>recDays(r).map(d=>({r,ds:m+'-'+pad(d)}))).sort((a,b)=>a.ds.localeCompare(b.ds));
+  const ausum=k=>au.filter(x=>k(x)&&x.r.kind!=='in').reduce((s,x)=>s+(+x.r.amt||0),0),left=ausum(x=>x.ds>td);
+  $('#h-auto').innerHTML=`<h3>本月自動扣繳 <small><a href="#setup" data-goauto>管理</a> <button type="button" class="btn ghost sm" data-addrec>新增</button></small></h3>`+(au.length?
+   `<p class="small mute" style="margin:0 0 4px">本月扣款 ${money(ausum(()=>true))}${left?`，還要扣 <b class="out num">${money(left)}</b>，記得在帳戶留夠錢`:'，都已扣完'}。</p><ul class="rows">${au.map(({r,ds})=>{const io=r.kind;return `<li class="tap" data-rec="${h(r.id)}" tabindex="0" role="button">${io==='xfer'?xIco('xfer'):catIco(r.cat)}<div class="grow"><b>${h(r.note||(io==='xfer'?'轉帳':catName(r.cat)))}</b><span>${+ds.slice(8)} 日 · ${h(io==='xfer'?accName(r.acc)+' → '+accName(r.to):accName(r.acc))}</span></div><span class="tag">${ds<=td?'已記入':'待扣'}</span><span class="amt ${io==='out'?'out':io==='in'?'in':''}">${io==='out'?'−':io==='in'?'+':''}${money(r.amt).replace('−','')}</span></li>`}).join('')}</ul>`
+   :`<p class="empty">${S.recur.length?'這個月沒有要扣的項目。':'股票定期定額、App 訂閱、手機月租這類每月固定扣的，設定一次就會自動記入。'}</p>`);
   const warn=cats('out').filter(c=>+c.budget>0).map(c=>({c,u:(st.by[c.id]||0),r:(st.by[c.id]||0)/c.budget})).filter(x=>x.r>=0.8).sort((a,b)=>b.r-a.r);
   $('#h-bud').hidden=!bc.length;
   $('#h-bud').innerHTML=`<h3>預算提醒</h3>`+(warn.length?`<ul class="rows">${warn.map(x=>`<li><div class="grow"><b>${h(x.c.name)}</b><span class="num">${money(x.u)} / ${money(x.c.budget)}</span></div><span class="amt ${x.r>=1?'out':''}">${Math.round(x.r*100)}%</span></li>`).join('')}</ul>`:`<p class="empty">${cats('out').some(c=>+c.budget>0)?'各分類都在預算的 80% 以內。':'尚未設定分類預算，可到 <a href="#setup">設定</a> 填入。'}</p>`);
@@ -568,7 +583,7 @@ setup:{
   <textarea id="s-in" placeholder="或貼上備份內容" aria-label="貼上備份內容" style="margin-top:8px"></textarea>
   <div class="tools" style="margin-top:8px"><button class="btn ghost" type="button" id="s-check">檢查備份</button><button class="btn pri" type="button" id="s-go" hidden>確認還原</button></div><p id="s-msg" class="small"></p></details>
   <div class="tools" style="margin-top:20px;padding-top:12px;border-top:1px solid var(--rule)"><button class="btn ghost danger" type="button" id="s-out-g">登出 Google</button></div></section></div>
-  <div class="grid"><section><h3>固定收支 <small><button class="btn ghost sm" type="button" id="s-addrec">新增</button></small></h3><p class="small mute">到了指定日期，打開記帳時會自動記入。可設每月（手機月租、房租）或每年（年繳保險、5 月綜所稅、牌照稅）。</p><div id="s-rec"></div></section>
+  <div class="grid"><section id="autopay"><h3>自動扣繳 <small><button class="btn ghost sm" type="button" id="s-addrec">新增</button></small></h3><p class="small mute">到了扣款日，打開記帳時會自動記入。例如股票定期定額、App 訂閱、手機月租、房租；也可設每年一次（年繳保險、5 月綜所稅、牌照稅）。</p><div id="s-rec"></div></section>
   <section><h3>分類與每月預算 <small><button class="btn ghost sm" type="button" id="s-addcat">新增分類</button> <button class="btn ghost sm" type="button" id="s-common">加入常用分類</button></small></h3><div id="s-cat"></div></section></div></div></div>`,
  bind(){
   $('#s-addacc').onclick=()=>accSheet();$('#s-addcat').onclick=()=>catSheet();$('#s-common').onclick=addCommonCats;$('#s-addrec').onclick=()=>recSheet();
@@ -592,7 +607,7 @@ setup:{
    return head+parts.map(([lg,a])=>`<p class="cgh" style="margin:14px 0 4px">${lg}</p><ul class="rows">${a.map(c=>row(c,k)).join('')}</ul>`).join('')};
   $('#s-cat').innerHTML=sec('out','支出分類')+sec('in','收入分類');
   const rs=[...S.recur].sort((a,b)=>(a.day||0)-(b.day||0));
-  $('#s-rec').innerHTML=rs.length?`<ul class="rows">${rs.map(r=>`<li class="tap" data-rec="${h(r.id)}" tabindex="0" role="button"><div class="grow"><b>${h(r.note||(r.kind==='xfer'?'轉帳':catName(r.cat)))}</b><span>${(+r.every||1)>1?(+r.every===12?'每年 '+(+r.from.slice(5))+' 月':'每 '+(+r.every)+' 個月'):'每月'} ${+r.day} 日 · ${h(r.kind==='xfer'?accName(r.acc)+' → '+accName(r.to):accName(r.acc))}</span></div>${r.paused?'<span class="tag">暫停</span>':''}<span class="amt ${r.kind==='out'?'out':r.kind==='in'?'in':''}">${money(r.amt)}</span></li>`).join('')}</ul>`:'<p class="empty">還沒有固定收支。</p>';
+  $('#s-rec').innerHTML=rs.length?`<ul class="rows">${rs.map(r=>`<li class="tap" data-rec="${h(r.id)}" tabindex="0" role="button"><div class="grow"><b>${h(r.note||(r.kind==='xfer'?'轉帳':catName(r.cat)))}</b><span>${(+r.every||1)>1?(+r.every===12?'每年 '+(+r.from.slice(5))+' 月':'每 '+(+r.every)+' 個月'):'每月'} ${recDays(r).join('、')} 日 ·${h(r.kind==='xfer'?accName(r.acc)+' → '+accName(r.to):accName(r.acc))}</span></div>${r.paused?'<span class="tag">暫停</span>':''}<span class="amt ${r.kind==='out'?'out':r.kind==='in'?'in':''}">${money(r.amt)}</span></li>`).join('')}</ul>`:'<p class="empty">還沒有自動扣繳。</p>';
  }
 }
 };
@@ -765,28 +780,30 @@ function recSheet(r){
  let kind=r?.kind||'out';
  const accOpts=sel=>accs(true).filter(a=>!a.hidden||a.id===sel).map(a=>opt(a.id,a.name,sel)).join('');
  const acc0=r?.acc||accs()[0].id,to0=r?.to||accs().find(a=>a.id!==acc0)?.id||'';
- const body=`<div class="seg" role="radiogroup" aria-label="類型">${['out','in','xfer'].map(k=>`<label><input type="radio" name="kind" value="${k}"${k===kind?' checked':''}><span>${KIND[k]}</span></label>`).join('')}</div>
+ const body=`${r?'':`<p class="cgh" style="margin:0 0 6px">常用範本</p><div class="chips" id="f-tpl" style="margin-bottom:12px">${REC_TPL.map(([n],i)=>`<button type="button" class="chip" data-tpl="${i}">${h(n)}</button>`).join('')}</div>`}
+ <div class="seg" role="radiogroup" aria-label="類型">${['out','in','xfer'].map(k=>`<label><input type="radio" name="kind" value="${k}"${k===kind?' checked':''}><span>${KIND[k]}</span></label>`).join('')}</div>
  <label class="fld big"><span>每次金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${r?h(r.amt):''}" placeholder="0"></label>
  <div id="f-cats" class="cats" role="radiogroup" aria-label="分類"></div>
  <div class="row2"><label class="fld"><span id="l-acc">帳戶</span><select id="f-acc">${accOpts(acc0)}</select></label><label class="fld" id="w-to"><span>轉入帳戶</span><select id="f-to">${accOpts(to0)}</select></label></div>
- <div class="row2"><label class="fld"><span>每幾個月一次（1＝每月，12＝每年）</span><input id="f-every" inputmode="numeric" value="${h(r?.every||1)}"></label><label class="fld"><span>幾號（1～28）</span><input id="f-day" inputmode="numeric" value="${h(r?.day||'')}" placeholder="5"></label></div>
+ <div class="row2"><label class="fld"><span>每幾個月一次（1＝每月，12＝每年）</span><input id="f-every" inputmode="numeric" value="${h(r?.every||1)}"></label><label class="fld"><span>幾號（1～28，多天用頓號隔開）</span><input id="f-day" inputmode="numeric" value="${h(r?recDays(r).join('、'):'')}" placeholder="例：5，或 6、16、26"></label></div>
  <label class="fld"><span>從哪個月開始（第一次記入的月份）</span><input type="month" id="f-from" value="${h(r?.from||thisM())}"></label>
  <label class="fld"><span>名稱（顯示在備註）</span><input id="f-note" value="${h(r?.note||'')}" maxlength="40" autocomplete="off" placeholder="例：手機月租"></label>
  ${r?`<label class="chk"><input type="checkbox" id="f-pause"${r.paused?' checked':''}><span>暫停（不再自動記入，已記的保留）</span></label>`:''}
  <p class="hint">已經自動記入的紀錄不會因為修改這裡而改變；要改請到明細改那一筆。</p>`;
- const f=openSheet(r?'編輯固定收支':'新增固定收支',body,async()=>{
+ const f=openSheet(r?'編輯自動扣繳':'新增自動扣繳',body,async()=>{
   const amt=Math.round(num($('#f-amt').value)*100)/100;if(!(amt>0))return '請輸入大於 0 的金額';
-  const acc=$('#f-acc').value,to=$('#f-to').value,day=parseInt($('#f-day').value,10),from=$('#f-from').value;
+  const acc=$('#f-acc').value,to=$('#f-to').value,from=$('#f-from').value;
+  const dv=$('#f-day').value.trim().replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)),days=[...new Set(dv.split(/[、,，\s]+/).filter(Boolean).map(Number))].sort((a,b)=>a-b),day=days[0];
   const cat=dlg.querySelector('input[name=cat]:checked')?.value||null;
   if(kind!=='xfer'&&!cat)return '請選擇分類';
   if(kind==='xfer'&&to===acc)return '轉出和轉入帳戶不能相同';
-  if(!(day>=1&&day<=28))return '日期請填 1 到 28';
+  if(!days.length||days.some(d=>!(Number.isInteger(d)&&d>=1&&d<=28)))return ['扣款日請填 1 到 28，多天用頓號隔開，例：6、16、26','#f-day'];
   const every=parseInt($('#f-every').value,10);if(!(every>=1&&every<=24))return '每幾個月請填 1 到 24';
   if(!/^\d{4}-\d{2}$/.test(from))return '請選擇開始月份';
   // 改了開始月份就從新的月份重算；其他修改保留已記入的進度
-  const last=r&&r.from===from?r.last||null:null;
-  await put('recur',r?.id,{kind,amt,acc,to:kind==='xfer'?to:null,cat:kind==='xfer'?null:cat,day,every,from,note:$('#f-note').value.trim(),paused:!!$('#f-pause')?.checked,last,o:r?.o??Date.now()});
-  recFail=false;toast('固定收支已儲存');
+  const keep=r&&r.from===from,last=keep?r.last||null:null,lastD=keep?r.lastD||null:null;
+  await put('recur',r?.id,{kind,amt,acc,to:kind==='xfer'?to:null,cat:kind==='xfer'?null:cat,day,days,every,from,note:$('#f-note').value.trim(),paused:!!$('#f-pause')?.checked,last,lastD,o:r?.o??Date.now()});
+  recFail=false;toast('自動扣繳已儲存');
  },r?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
  const draw=()=>{
   const box=$('#f-cats');
@@ -797,7 +814,16 @@ function recSheet(r){
  };
  for(const x of f.querySelectorAll('input[name=kind]'))x.onchange=()=>{kind=x.value;draw()};
  draw();
- if(r)$('#f-del').onclick=()=>{dlg.close();removeWithUndo('recur',r,'固定收支')};
+ // 範本：帶入名稱與支出分類；分類沒有就自動建立在對應總類
+ $('#f-tpl')?.addEventListener('click',async e=>{const b=e.target.closest('[data-tpl]');if(!b)return;
+  const[name,cn,g]=REC_TPL[+b.dataset.tpl];
+  let c=S.cat.find(x=>x.kind==='out'&&x.name===cn);
+  if(!c){try{const id=await put('cat',null,{name:cn,kind:'out',grp:g,budget:0,big:false,o:Date.now(),hidden:false});c={id}}catch(x){toast(errMsg(x));return}}
+  if(c.hidden)toast(`「${cn}」分類目前隱藏中，可到分類設定取消隱藏`);
+  if(kind!=='out')f.querySelector('input[name=kind][value=out]').click();
+  draw();const ck=f.querySelector(`input[name=cat][value="${CSS.escape(c.id)}"]`);if(ck)ck.checked=true;ck?.dispatchEvent(new Event('change',{bubbles:true}));
+  $('#f-note').value=name;$('#f-amt').focus()});
+ if(r)$('#f-del').onclick=()=>{dlg.close();removeWithUndo('recur',r,'自動扣繳')};
 }
 
 // 每次資料更新都檢查一次；已記到最新月份時不會寫入任何東西
@@ -808,23 +834,30 @@ async function runRecurring(){
  recBusy=true;try{await recurOnce()}finally{recBusy=false}
  if(recAgain){recAgain=false;runRecurring()}
 }
+// 自動扣繳範本：[名稱, 支出分類, 分類所屬總類]
+const REC_TPL=[['股票定期定額','定期定額','投資理財'],['App 訂閱','App 訂閱','娛樂'],['影音串流','影音串流','娛樂'],['手機月租','電話網路','居住繳費'],['網路費','電話網路','居住繳費'],['房租','房租','居住繳費'],['保險','保險','醫療保險']];
+const recDays=r=>[...new Set((r.days?.length?r.days:[r.day]).map(Number).filter(d=>d>=1&&d<=28))].sort((a,b)=>a-b);
+// 某個月是否輪到扣款（從開始月份起每 every 個月一次）
+const recDue=(r,m)=>r.from&&mIdx(m)>=mIdx(r.from)&&(mIdx(m)-mIdx(r.from))%(+r.every||1)===0;
 async function recurOnce(){
- const now=today(),cm=now.slice(0,7),dd=+now.slice(8);let n=0;
+ const now=today(),cm=now.slice(0,7);let n=0;
  try{
   for(const r of S.recur){
-   if(r.paused||!r.from||!(r.day>=1))continue;
-   // recSeen 補上剛寫入、快照還沒回來的進度，避免重複記入
-   const prev=[r.last,recSeen[r.id+'|'+r.from]].filter(Boolean).sort().pop()||null;
-   const ev=+r.every||1;let m=prev?shiftM(prev,ev):r.from,last=prev,guard=0;
-   while(guard++<36&&(mIdx(m)<mIdx(cm)||(m===cm&&dd>=r.day))){
-    // 固定 id：兩台裝置同時打開也只會有一筆
-    await db.collection('tx').doc('r-'+r.id+'-'+m).set({kind:r.kind,amt:r.amt,acc:r.acc,to:r.kind==='xfer'?r.to:null,cat:r.kind==='xfer'?null:r.cat,date:m+'-'+pad(r.day),note:r.note||'',rec:r.id,photos:[],ts:Date.now()});
-    n++;last=m;m=shiftM(m,ev);
+   const days=recDays(r);if(r.paused||!r.from||!days.length)continue;
+   // 進度以「最後記入的日期」計；舊資料只有 last（月份＝該月都已記入）。recSeen 補上剛寫入、快照還沒回來的進度
+   const prev=[r.lastD,r.last&&r.last+'-31',recSeen[r.id+'|'+r.from]].filter(Boolean).sort().pop()||null;
+   const ev=+r.every||1;let m=prev?prev.slice(0,7):r.from,lastD=prev,guard=0;
+   while(guard++<36&&mIdx(m)<=mIdx(cm)){
+    for(const d of days){const ds=m+'-'+pad(d);if(prev&&ds<=prev)continue;if(ds>now)break;
+     // 固定 id：兩台裝置同時打開也只會有一筆；單日沿用舊 id
+     await db.collection('tx').doc('r-'+r.id+'-'+(days.length>1?ds:m)).set({kind:r.kind,amt:r.amt,acc:r.acc,to:r.kind==='xfer'?r.to:null,cat:r.kind==='xfer'?null:r.cat,date:ds,note:r.note||'',rec:r.id,photos:[],ts:Date.now()});
+     n++;lastD=ds}
+    m=shiftM(m,ev);
    }
-   if(last!==(r.last||null)){recSeen[r.id+'|'+r.from]=last;await db.collection(NAMES.recur).doc(r.id).update({last})}
+   if(lastD&&lastD!==prev){recSeen[r.id+'|'+r.from]=lastD;await db.collection(NAMES.recur).doc(r.id).update({lastD})}
   }
- }catch(e){toast('自動記入固定收支失敗：'+errMsg(e));recFail=true;return}
- if(n)toast(`已自動記入 ${n} 筆固定收支`);
+ }catch(e){toast('自動扣繳記入失敗：'+errMsg(e));recFail=true;return}
+ if(n)toast(`已自動記入 ${n} 筆自動扣繳`);
 }
 
 const accChoices=sel=>accs(true).filter(a=>!a.hidden||a.id===sel).map(a=>opt(a.id,a.name,sel)).join('');
@@ -1132,7 +1165,7 @@ function checkImport(){
  const total=parts.reduce((s,[,a])=>s+a.length,0);
  if(!total){m.textContent='備份裡沒有資料。';return}
  pending=parts;$('#s-go').hidden=false;
- m.textContent=`備份日期 ${o.at||'不明'}：帳戶 ${parts[0][1].length}、分類 ${parts[1][1].length}、紀錄 ${parts[2][1].length}、目標 ${parts[3][1].length}、存入紀錄 ${parts[4][1].length}、應收應付 ${parts[5][1].length}、固定收支 ${parts[6][1].length}、已處理刷卡通知 ${parts[7][1].length} 筆。按「確認還原」寫入。`;
+ m.textContent=`備份日期 ${o.at||'不明'}：帳戶 ${parts[0][1].length}、分類 ${parts[1][1].length}、紀錄 ${parts[2][1].length}、目標 ${parts[3][1].length}、存入紀錄 ${parts[4][1].length}、應收應付 ${parts[5][1].length}、自動扣繳 ${parts[6][1].length}、已處理刷卡通知 ${parts[7][1].length} 筆。按「確認還原」寫入。`;
 }
 async function runImport(){
  if(!need()||!pending)return;const m=$('#s-msg'),go=$('#s-go');go.disabled=true;
