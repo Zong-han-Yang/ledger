@@ -1023,12 +1023,12 @@ function debtSheet(d,dir0){
  <p class="hint" id="h-dl"></p>
  <label class="fld"><span>對象</span><input id="f-who" value="${h(d?.who||'')}" maxlength="30" autocomplete="off"></label>
  <label class="fld big"><span>金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${d?h(d.amt):''}" placeholder="0"></label>
+ <div class="row2"><label class="fld"><span>發生日</span><input type="date" id="f-date" value="${h(d?.date||today())}"></label><label class="fld"><span>到期日（可不填）</span><input type="date" id="f-due" value="${h(d?.due||'')}"></label></div>
+ <div class="minical" id="f-cal"></div>
  <div class="fld"><span>項目（可不選）</span></div>
  <div class="cats" role="radiogroup" aria-label="項目">${dcs.length?`<div class="chips"><label><input type="radio" name="cat" value=""${d?.cat?'':' checked'}><span>不指定</span></label></div>`+catChips(dcs,d?.cat):'<p class="hint" style="margin:0 0 12px">還沒有支出分類，可到設定按「加入常用分類」。</p>'}</div>
  <label class="fld" id="w-lacc"><span id="l-lacc"></span><select id="f-lacc"><option value="">不經過帳戶（開始記帳前就發生）</option>${accChoices(d?it?.acc:lastAcc())}</select></label>
  <label class="fld"><span id="l-pacc"></span><select id="f-pacc">${accChoices(d?.pacc||lastAcc())}</select></label>
- <div class="row2"><label class="fld"><span>發生日</span><input type="date" id="f-date" value="${h(d?.date||today())}"></label><label class="fld"><span>到期日（可不填）</span><input type="date" id="f-due" value="${h(d?.due||'')}"></label></div>
- <div class="minical" id="f-cal"></div>
  <label class="fld"><span>備註</span><input id="f-note" value="${h(d?.note||'')}" maxlength="80" autocomplete="off"></label>
  ${ph.html}
  <p class="hint" style="margin:0">對象、備註、照片請勿含公司案件或客戶資料（資料存在你的 Google 雲端硬碟）。</p>`;
