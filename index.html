@@ -132,6 +132,14 @@ details.calc{margin-top:6px}details.calc summary{cursor:pointer;font-size:14px;c
 .cd.no{background:transparent;color:var(--mute)}
 .cd.today b{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
 .cd[aria-pressed=true]{background:var(--acc);color:var(--on-acc)}.cd[aria-pressed=true] span,.cd[aria-pressed=true] b{color:inherit}
+.minical{background:var(--panel);border-radius:14px;padding:6px 8px 4px;margin:-4px 0 12px}
+.mch{display:flex;align-items:center;gap:6px}.mch b{flex:1;text-align:center;font-size:15px}
+.mcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.mcal .wd{font-size:12px;color:var(--mute);font-weight:600;padding-top:4px}
+.md{border:0;background:transparent;min-height:38px;border-radius:10px;cursor:pointer;font-size:15px;font-variant-numeric:tabular-nums;position:relative;padding:0}
+.md:hover{background:var(--card)}.md.today{color:var(--acc);font-weight:700}
+.md.has::after{content:"";position:absolute;left:50%;bottom:4px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--mute)}
+.md[aria-pressed=true]{background:var(--acc);color:var(--on-acc);font-weight:700}.md[aria-pressed=true]::after{background:var(--on-acc)}
 @media(min-width:900px){.lgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:22px;align-items:start}.lgrid .cal{position:sticky;top:76px}.cd{min-height:64px}.cd span{font-size:12px}}
 
 .btn{white-space:nowrap;border:0;background:var(--panel);padding:0 18px;min-height:44px;font-weight:700;cursor:pointer;border-radius:999px}
@@ -358,6 +366,19 @@ function render(){
  VIEWS[v].fill();
 }
 const picker=()=>`<div class="picker"><button class="icon" type="button" id="m-prev" aria-label="上個月">‹</button><b id="m-lab" class="num"></b><button class="icon" type="button" id="m-next" aria-label="下個月">›</button><button class="btn ghost sm" type="button" id="m-now">本月</button></div>`;
+/* 記一筆的小月曆：跟日期欄同步，點日期就填入；圓點 = 那天已有紀錄 */
+function miniCal(box,inp){
+ let vm=(inp.value||today()).slice(0,7);
+ const draw=()=>{const v=inp.value,[y,mo]=vm.split('-').map(Number),first=new Date(y,mo-1,1).getDay(),dim=new Date(y,mo,0).getDate(),td=today(),has=new Set(S.tx.filter(t=>t.date?.startsWith(vm)).map(t=>t.date));
+  let g='日一二三四五六'.split('').map(w=>`<span class="wd" aria-hidden="true">${w}</span>`).join('')+'<span></span>'.repeat(first);
+  for(let d=1;d<=dim;d++){const ds=vm+'-'+pad(d);g+=`<button type="button" class="md${ds===td?' today':''}${has.has(ds)?' has':''}" data-md="${ds}" aria-pressed="${ds===v}" aria-label="${mo} 月 ${d} 日${ds===td?'（今天）':''}${has.has(ds)?'，已有紀錄':''}">${d}</button>`}
+  box.innerHTML=`<div class="mch"><button type="button" class="icon" data-mv="-1" aria-label="上個月">‹</button><b class="num">${y} 年 ${mo} 月</b><button type="button" class="icon" data-mv="1" aria-label="下個月">›</button><button type="button" class="btn link sm" data-mv="0">今天</button></div><div class="mcal">${g}</div>`};
+ const set=ds=>{inp.value=ds;inp.dispatchEvent(new Event('change'))};
+ box.onclick=e=>{const b=e.target.closest('[data-md],[data-mv]');if(!b)return;
+  if(b.dataset.md)return set(b.dataset.md);if(b.dataset.mv==='0')return set(today());vm=shiftM(vm,+b.dataset.mv);draw()};
+ const sync=()=>{if(/^\d{4}-\d{2}-\d{2}$/.test(inp.value))vm=inp.value.slice(0,7);draw()};
+ inp.addEventListener('change',sync);inp.addEventListener('input',sync);draw();
+}
 function bindPicker(){
  $('#m-prev').onclick=()=>{month=shiftM(month,-1);render()};
  $('#m-next').onclick=()=>{month=shiftM(month,1);render()};
@@ -636,6 +657,7 @@ function txSheet(t,pre){
  ${t||pre?.src?'':'<div class="tools" style="margin:-8px 0 10px;justify-content:space-between"><label class="btn ghost sm addph" id="w-scan">掃發票 QR Code<input type="file" id="f-scan" accept="image/*" capture="environment"></label><button type="button" class="btn link sm" id="f-todebt">記應收、應付或代墊 →</button></div><p class="hint" id="h-scan" hidden></p>'}
  <label class="fld big"><span>金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${t?h(t.amt):pre?.amt?h(pre.amt):''}" placeholder="0"></label>
  <div class="row2"><label class="fld"><span id="l-acc">帳戶</span><select id="f-acc">${accOpts(acc0)}</select></label><label class="fld"><span>日期</span><input type="date" id="f-date" value="${h(t?.date||pre?.date||today())}"></label></div>
+ <div class="minical" id="f-cal"></div>
  <label class="fld" id="w-to"><span>轉入帳戶</span><select id="f-to">${accOpts(to0)}</select></label>
  <div id="f-cats" class="cats" role="radiogroup" aria-label="分類"></div>
  <label class="fld"><span>備註</span><input id="f-note" value="${h(t?.note||pre?.note||'')}" maxlength="80" autocomplete="off" list="f-notes"></label>
@@ -662,6 +684,7 @@ function txSheet(t,pre){
   ls('lastAcc',acc);toast((t?'已更新 ':'已記下 ')+KIND[kind]+' '+money(amt)+phNote(n));
   if(more)setTimeout(()=>txSheet(null,{kind,date}),0);
  },t?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':pre?.src?'<button type="button" class="btn ghost" id="f-skip">略過這筆</button>':'<button type="button" class="btn ghost" id="f-again">存並再記一筆</button>');
+ miniCal($('#f-cal'),$('#f-date'));
  // 略過刷卡通知：記下「已處理」，不建立紀錄（例如已手動記過）
  $('#f-skip')?.addEventListener('click',async()=>{try{await put('done',pre.src,{at:Date.now()});dlg.close();toast('已略過這筆刷卡通知')}catch(e){$('#serr').textContent=errMsg(e)}});
  // 「存並再記一筆」用 type=button，避免在金額欄按 Enter 時被當成預設送出鈕
@@ -671,7 +694,7 @@ function txSheet(t,pre){
   const hs=$('#h-scan');hs.hidden=false;hs.textContent='辨識中…';
   let p=null;try{p=await scanInvoice(file)}catch(x){hs.textContent=x.message||'無法辨識';return}
   if(!p){hs.textContent='找不到發票 QR Code。請對準發票左邊的 QR Code，拍清楚一點再試一次。';return}
-  inv=p.inv;$('#f-amt').value=p.amt;$('#f-date').value=p.date;if(p.item&&!$('#f-note').value)$('#f-note').value=p.item;
+  inv=p.inv;$('#f-amt').value=p.amt;$('#f-date').value=p.date;$('#f-date').dispatchEvent(new Event('change'));if(p.item&&!$('#f-note').value)$('#f-note').value=p.item;
   if(kind!=='out')f.querySelector('input[name=kind][value=out]').click();
   const old=S.tx.find(x=>x.inv===p.inv);
   hs.innerHTML=old?`<b style="color:var(--red)">這張發票已記過</b>（${h(dLabel(old.date))} ${money(old.amt)}），再存會重複。`:`已讀取發票 ${h(p.inv)}：${h(dLabel(p.date))} ${money(p.amt)}。請選分類後儲存。`;
