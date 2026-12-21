@@ -200,7 +200,7 @@ dialog form{padding:18px max(18px,env(safe-area-inset-left,0px)) 0}
 .seg input:checked+span{background:var(--segon);color:var(--ink);box-shadow:var(--shadow)}
 .seg input:focus-visible+span,.chips input:focus-visible+span{outline:3px solid var(--acc);outline-offset:-3px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
-.chip{border:1px dashed var(--rule);background:var(--card);min-height:40px;padding:0 14px;border-radius:999px;cursor:pointer;font-size:15px}.chip:hover{background:var(--panel)}
+.chip{border:1px dashed var(--rule);background:var(--card);min-height:40px;padding:0 14px;border-radius:999px;cursor:pointer;font-size:15px}.chip:hover{background:var(--panel)}.chip[aria-pressed=true]{background:var(--acc);color:var(--on-acc);border-color:var(--acc);font-weight:700}
 .chips label{position:relative}
 .chips span{display:flex;align-items:center;min-height:40px;padding:0 16px;background:var(--panel);border-radius:999px;cursor:pointer;font-size:15px}
 .chips input:checked+span{background:var(--acc);color:var(--on-acc);font-weight:700}
@@ -537,7 +537,7 @@ proj:{
   $('#m-lab').textContent=mLabel(month);
   const ps=[...S.proj].sort(byO),done=p=>p.closed||(p.kind==='range'&&p.to&&p.to<today());
   const row=p=>{const s=projSum(p,month),[a,b]=projRange(p,month),bud=+p.budget||0,r=bud?s.out/bud:0;
-   return `<li class="tap" data-pj="${h(p.id)}" tabindex="0" role="button">${ico(p.name,hue(p.id))}<div class="grow"><b>${h(p.name)}</b><span class="num">${h(p.kind==='range'?ymdS(a)+' ～ '+(p.to?ymdS(b):'不限'):'每月循環')} · ${s.n} 筆</span>${bud?`<span class="num">支出 ${money(s.out)} / 預算 ${money(bud)}</span><div class="bar"><i class="${r>=1?'warn':''}" style="width:${Math.min(r,1)*100}%"></i></div>`:''}</div><span class="amt num ${s.net<0?'out':s.net>0?'in':''}">${s.net<0?'−':s.net>0?'+':''}${money(s.net).replace('−','')}</span></li>`};
+   return `<li class="tap" data-pj="${h(p.id)}" tabindex="0" role="button">${pIco(p)}<div class="grow"><b>${h(p.name)}</b><span class="num">${h(p.kind==='range'?ymdS(a)+' ～ '+(p.to?ymdS(b):'不限'):'每月循環')} · ${s.n} 筆</span>${bud?`<span class="num">支出 ${money(s.out)} / 預算 ${money(bud)}</span><div class="bar"><i class="${r>=1?'warn':''}" style="width:${Math.min(r,1)*100}%"></i></div>`:''}</div><span class="amt num ${s.net<0?'out':s.net>0?'in':''}">${s.net<0?'−':s.net>0?'+':''}${money(s.net).replace('−','')}</span></li>`};
   const sec=(t,a)=>a.length?`<section><h3>${t} <small>${a.length}</small></h3><ul class="rows">${a.map(row).join('')}</ul></section>`:'';
   $('#p-rows').innerHTML=ps.length?sec('進行中',ps.filter(p=>!done(p)))+sec('已結束',ps.filter(done)):'<p class="empty">還沒有專案。像「生活開銷」「大阪旅行」「接案」這類，想單獨看花費或收支的，就建一個專案，記帳時選它。</p>';
  }
@@ -759,6 +759,10 @@ function txSheet(t,pre){
 }
 
 /* ---------- 專案：每月循環（依選的月份）或指定期間；金額＝收入 − 支出（應收付、轉帳不算） ---------- */
+const PROJ_TPL=['生活開銷','工作','玩樂','旅遊','家用'];
+// 常用專案的圖示（依名稱）；其他專案用名稱第一個字
+const PROJ_ICO={'生活開銷':'<path d="M7 3h4l-.5 6a1.5 1.5 0 0 1-3 0zM13 3h4l-.5 6a1.5 1.5 0 0 1-3 0zM9 10.5V20M15 10.5V20M7 20h4M13 20h4"/>','工作':'<path d="M4 8h16v11H4zM9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M4 13h16"/>','玩樂':'<path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4"/>','旅遊':'<path d="M12 21c0-4 0-7 1-9M13 12c-1-3-4-4-7-3M13 12c1-3 4-4 7-2M13 12c-1-3 0-6 2-7M5 21h14"/>','家用':'<path d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M10 20a6 6 0 0 1 12 0"/>'};
+const pIco=p=>PROJ_ICO[p.name]?`<span class="ico" style="--c:${hue(p.id)}" aria-hidden="true"><svg viewBox="0 0 24 24">${PROJ_ICO[p.name]}</svg></span>`:ico(p.name,hue(p.id));
 const ymdS=d=>d?d.split('-').map(Number).join('/'):'';
 const projRange=(p,m)=>p.kind==='range'?[p.from||'0000-01-01',p.to||'9999-12-31']:[m+'-01',m+'-'+pad(new Date(+m.slice(0,4),+m.slice(5),0).getDate())];
 function projSum(p,m){const[a,b]=projRange(p,m);let inc=0,out=0,n=0;
@@ -768,7 +772,9 @@ function projSum(p,m){const[a,b]=projRange(p,m);let inc=0,out=0,n=0;
 const projOpts=sel=>'<option value="">不指定</option>'+[...S.proj].sort(byO).filter(p=>p.id===sel||!(p.closed||(p.kind==='range'&&p.to&&p.to<today()))).map(p=>opt(p.id,p.name,sel)).join('');
 function projSheet(p){
  if(!need())return;let kind=p?.kind||'month';
- const body=`<label class="fld"><span>名稱</span><input id="f-name" value="${h(p?.name||'')}" maxlength="30" autocomplete="off" placeholder="例：生活開銷、大阪旅行、接案"></label>
+ const tpl=p?[]:PROJ_TPL.filter(n=>!S.proj.some(x=>x.name===n));
+ const body=`${tpl.length?`<p class="cgh" style="margin:0 0 6px">常用專案（點一下帶入名稱）</p><div class="chips" id="f-ptpl" style="margin-bottom:12px">${tpl.map(n=>`<button type="button" class="chip" data-ptpl="${h(n)}" style="display:inline-flex;align-items:center;gap:6px"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROJ_ICO[n]}</svg>${h(n)}</button>`).join('')}</div>`:''}
+ <label class="fld"><span>名稱</span><input id="f-name" value="${h(p?.name||'')}" maxlength="30" autocomplete="off" placeholder="例：生活開銷、大阪旅行、接案"></label>
  <div class="seg" role="radiogroup" aria-label="週期">${[['month','每月循環'],['range','指定期間']].map(([k,v])=>`<label><input type="radio" name="pk" value="${k}"${k===kind?' checked':''}><span>${v}</span></label>`).join('')}</div>
  <p class="hint" id="h-pk"></p>
  <div class="row2" id="w-rng"><label class="fld"><span>開始日</span><input type="date" id="f-from" value="${h(p?.from||today())}"></label><label class="fld"><span>結束日（可不填）</span><input type="date" id="f-to" value="${h(p?.to||'')}"></label></div>
@@ -786,6 +792,7 @@ function projSheet(p){
   $('#h-pk').textContent=r?'例：旅行、裝潢。算開始日到結束日之間的收支。':'例：生活開銷、工作。每個月重新計算。'};
  for(const x of f.querySelectorAll('input[name=pk]'))x.onchange=()=>{kind=x.value;sync()};sync();
  miniCal($('#f-cal'),$('#f-from'),[$('#f-to'),'開始日','結束日']);
+ $('#f-ptpl')?.addEventListener('click',e=>{const b=e.target.closest('[data-ptpl]');if(!b)return;$('#f-name').value=b.dataset.ptpl;for(const x of f.querySelectorAll('.chip[aria-pressed]'))x.removeAttribute('aria-pressed');b.setAttribute('aria-pressed','true')});
  if(p)$('#f-del').onclick=()=>{const n=S.tx.filter(t=>t.proj===p.id).length;dlg.close();removeWithUndo('proj',p,'專案'+(n?`（${n} 筆紀錄保留，只是不再屬於這個專案）`:''))};
  else setTimeout(()=>$('#f-name')?.focus(),60);
 }
