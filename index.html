@@ -1059,15 +1059,21 @@ function buildXlsx(sheets){// sheets: [[名稱, rows, widths]]
 }
 function ledgerXlsx(txs,label){
  const B=v=>({v,s:1}),N=v=>({v:Math.round(+v||0),s:2}),T=v=>({v:Math.round(+v||0),s:4}),PC=v=>({v,s:3});
- const rows=[['日期','類型','總類','分類／項目','收入','支出','其他金額','帳戶','轉入帳戶','對象','備註'].map(B)];
+ // 明細欄位比照 MOZE 匯出檔：金額依帳戶進出帶正負號，轉帳拆成轉出、轉入兩列
+ const rows=[['帳戶','幣種','記錄類型','主類別','子類別','金額','手續費','折扣','名稱','商家','日期','時間','專案','描述','標籤','對象'].map(B)];
+ const ymd=s=>s?s.split('-').map(Number).join('/'):'',hm=ts=>{if(!ts)return '';const x=new Date(ts);return pad(x.getHours())+':'+pad(x.getMinutes())};
+ const R=(acc,type,main,sub,amt,name,t,who)=>rows.push([acc?accName(acc):'','TWD',type,main,sub,amt,0,0,name,'',ymd(t.date),hm(t.ts),'',t.note||'','',who||'']);
  let inc=0,out=0;const byOut={},byIn={};
  for(const t of sortTx(txs).reverse()){
-  const d=t.debt?find('debt',t.debt):null,counted=!t.debt&&(t.kind==='in'||t.kind==='out'),cid=t.kind==='in'||t.kind==='out'?t.cat:d?.cat,c=cid?find('cat',cid):null,a=+t.amt||0;
-  if(counted){if(t.kind==='in'){inc+=a;byIn[t.cat]=(byIn[t.cat]||0)+a}else{out+=a;byOut[t.cat]=(byOut[t.cat]||0)+a}}
-  rows.push([t.date||'',t.kind==='xfer'?'轉帳':t.kind==='loan'?loanTitle(t,d):KIND[t.kind]||'',c?.kind==='out'?c.grp||'':'',cid?catName(cid):'',counted&&t.kind==='in'?N(a):'',counted&&t.kind==='out'?N(a):'',counted?'':N(a),t.acc?accName(t.acc):'',t.to?accName(t.to):'',d?.who||'',t.note||'']);
+  const d=t.debt?find('debt',t.debt):null,a=+t.amt||0;
+  if(t.kind==='xfer'){R(t.acc,'轉帳','轉帳','轉出',-a,'',t);R(t.to,'轉帳','轉帳','轉入',a,'',t);continue}
+  if(d){const ty=d.dir==='ar'?'應收款項':'應付款項',fl=t.kind==='loan'?t.flow:t.kind;
+   R(t.acc,ty,ty,t.init?(d.loan?(d.dir==='ar'?'借出':'借入'):'代付'):(d.dir==='ar'?'收款':'付款'),fl==='out'?-a:a,d.cat?catName(d.cat):'',t,d.who);continue}
+  if(t.kind==='loan'){R(t.acc,'借貸','借貸','',t.flow==='out'?-a:a,'',t);continue}
+  const c=find('cat',t.cat);
+  if(t.kind==='in'){inc+=a;byIn[t.cat]=(byIn[t.cat]||0)+a;R(t.acc,'收入','收入',catName(t.cat),a,'',t)}
+  else{out+=a;byOut[t.cat]=(byOut[t.cat]||0)+a;R(t.acc,'支出',c?.grp||'其他',catName(t.cat),-a,'',t)}
  }
- const n=rows.length;rows.push([B('合計'),'','','',{f:`SUM(E2:E${n})`,s:4},{f:`SUM(F2:F${n})`,s:4},{f:`SUM(G2:G${n})`,s:4}]);
- rows.push(['說明：收入、支出欄只算一般收支；轉帳與應收應付的收款、付款列在「其他金額」，不算收支。']);
  const sum=[['項目','分類','金額','占比'].map(B),['期間',label],[]];
  const og={};for(const[id,v]of Object.entries(byOut)){const g=find('cat',id)?.grp||'（未分總類）';(og[g]=og[g]||[]).push([id,v])}
  sum.push([B('支出')]);
@@ -1076,7 +1082,7 @@ function ledgerXlsx(txs,label){
  sum.push([B('支出合計'),'',T(out),PC(out?1:0)],[],[B('收入')]);
  for(const[id,v]of Object.entries(byIn).sort((x,y)=>y[1]-x[1]))sum.push(['',catName(id),N(v),PC(inc?v/inc:0)]);
  sum.push([B('收入合計'),'',T(inc),PC(inc?1:0)],[],[B('結餘'),'收入 − 支出',T(inc-out)]);
- return buildXlsx([['明細',rows,[12,10,10,14,11,11,11,14,14,10,32]],['分類彙總',sum,[14,16,13,9]]]);
+ return buildXlsx([['明細',rows,[16,7,10,10,12,11,8,7,12,10,12,7,10,30,8,10]],['分類彙總',sum,[14,16,13,9]]]);
 }
 function xlsxSheet(){
  if(!S.tx.length)return toast('還沒有紀錄可以匯出');
