@@ -230,6 +230,9 @@ dialog form{padding:18px max(18px,env(safe-area-inset-left,0px)) 0}
 .loading{padding-block:60px;text-align:center;color:var(--mute)}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 @media(max-width:600px){table{font-size:13px}}
+.ckeys{display:flex;gap:6px;align-items:center;margin:-6px 0 10px;flex-wrap:wrap}
+.ckeys button{min-width:44px;min-height:36px;border-radius:999px;border:1px solid var(--rule);background:var(--card);font-weight:700;font-size:17px;cursor:pointer}
+.ckeys span{margin-left:6px;font-weight:700;color:var(--mute)}
 /* 隱藏金額：數字模糊，點一下眼睛恢復 */
 body.hide main :is(.amt,.num,.figs b):not(input){filter:blur(7px)}
 #eye,#bookbtn{background:transparent;border:0;color:var(--mute);cursor:pointer;min-height:36px;min-width:36px;padding:0 6px;font-size:13px;font-weight:700}
@@ -284,7 +287,17 @@ const mLabel=m=>{const[y,mo]=m.split('-');return y+' 年 '+(+mo)+' 月'};
 const mIdx=m=>{const[y,mo]=m.split('-').map(Number);return y*12+mo-1};
 const dLabel=d=>{if(!d)return '';const[y,m,dd]=d.split('-').map(Number);const w='日一二三四五六'[new Date(y,m-1,dd).getDay()];return(y!==new Date().getFullYear()?y+' 年 ':'')+m+' 月 '+dd+' 日（'+w+'）'};
 const money=n=>{n=Math.round(+n||0);return(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US')};
-const num=v=>{const n=parseFloat(String(v).replace(/[,\s$，]/g,''));return isFinite(n)?n:NaN};
+// 金額可輸入算式（例：65+90、120*3、1000/4），只認數字、小數點、＋－×÷ 與括號
+function calcExpr(s){let i=0;const sp=()=>{const c=s[i];return c};
+ const atom=()=>{if(sp()==='('){i++;const v=add();if(s[i++]!==')')throw 0;return v}if(sp()==='-'){i++;return -atom()}if(sp()==='+'){i++;return atom()}
+  const m=/^\d*\.?\d+|^\d+\./.exec(s.slice(i));if(!m)throw 0;i+=m[0].length;return parseFloat(m[0])};
+ const mul=()=>{let v=atom();while(sp()==='*'||sp()==='/'){const o=s[i++],b=atom();v=o==='*'?v*b:v/b}return v};
+ const add=()=>{let v=mul();while(sp()==='+'||sp()==='-'){const o=s[i++],b=mul();v=o==='+'?v+b:v-b}return v};
+ try{const v=add();return i===s.length&&isFinite(v)?Math.round(v*100)/100:NaN}catch(e){return NaN}}
+const calcNorm=v=>String(v).replace(/[,\s$，]/g,'').replace(/[×xX＊]/g,'*').replace(/[÷／]/g,'/').replace(/＋/g,'+').replace(/[−－]/g,'-').replace(/（/g,'(').replace(/）/g,')');
+const isExpr=s=>/[\d.)][-+*/]|\(/.test(s);
+const num=v=>{const s=calcNorm(v);if(isExpr(s))return calcExpr(s);const n=parseFloat(s);return isFinite(n)?n:NaN};
+console.assert(num('65+90')===155&&num('120×3')===360&&num('(100+50)÷3')===50&&num('1,200')===1200&&num('-500')===-500&&isNaN(num('65+'))&&num('10-2*3')===4,'calc');
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem('acct.'+k);localStorage.setItem('acct.'+k,v)}catch(e){return null}};
 // 帳本：空字串 = 主帳本；其他帳本各用一個雲端檔案與一份暫存
 const BOOK=ls('book')||'',BK=BOOK?'.'+BOOK:'';
@@ -855,6 +868,20 @@ setup:{
 
 /* ---------- 編輯視窗 ---------- */
 function errMsg(e){const c=e?.code;if(c==='quota_exceeded')return '資料庫空間已滿，請刪除部分舊資料後再試。';if(c==='invalid_argument')return '沒有寫入權限，或資料格式不正確。';return '儲存失敗（'+(c||e?.message||e)+'），請稍後再試。'}
+// 金額欄下方的＋－×÷鍵（手機數字鍵盤沒有這些符號）；離開欄位時把算式換成結果
+function calcPad(inp){
+ const d=document.createElement('div');d.className='ckeys';
+ d.innerHTML=[['+','＋'],['-','－'],['*','×'],['/','÷'],['=','＝']].map(([k,t])=>`<button type="button" data-ck="${k}" aria-label="${{'+':'加','-':'減','*':'乘','/':'除','=':'計算'}[k]}">${t}</button>`).join('')+'<span class="num" aria-live="polite"></span>';
+ (inp.closest('.amtrow')||inp.closest('.fld')).after(d);const out=d.querySelector('span');
+ const show=()=>{const s=calcNorm(inp.value),v=isExpr(s)?calcExpr(s):null;out.textContent=v==null?'':isNaN(v)?'算式不完整':'＝ '+v.toLocaleString('en-US')};
+ const done=()=>{const s=calcNorm(inp.value);if(!isExpr(s))return;const v=calcExpr(s);if(!isNaN(v)){inp.value=v;inp.dispatchEvent(new Event('input',{bubbles:true}))}show()};
+ d.onpointerdown=e=>{if(e.target.closest('[data-ck]'))e.preventDefault()};
+ d.onclick=e=>{const b=e.target.closest('[data-ck]');if(!b)return;const k=b.dataset.ck;
+  if(k==='=')return done();
+  const a=inp.selectionStart??inp.value.length,z=inp.selectionEnd??a;inp.value=inp.value.slice(0,a)+k+inp.value.slice(z);inp.focus();inp.setSelectionRange(a+1,a+1);show()};
+ inp.addEventListener('input',show);inp.addEventListener('blur',done);
+ inp.addEventListener('keydown',e=>{if(e.key==='='){e.preventDefault();done()}});
+}
 function openSheet(title,body,onSave,extra){
  dlg.innerHTML=`<form id="sf" novalidate><div class="sh"><h3 id="sh-t">${h(title)}</h3><button type="button" class="x" data-close aria-label="關閉">×</button></div><div class="sb">${body}</div><p class="err" id="serr" role="alert"></p><div class="act">${extra||''}<span class="sp"></span><button type="button" class="btn ghost" data-close>取消</button><button class="btn pri" type="submit" id="s-save">儲存</button></div></form>`;
  const f=$('#sf');
@@ -867,6 +894,7 @@ function openSheet(title,body,onSave,extra){
   if(err.caution){const p=document.createElement('p');p.className='note caution';p.setAttribute('role','alert');p.textContent=err.caution;$('#serr').before(p);sv.textContent='仍要儲存';return}
   $('#serr').textContent=err};
  for(const b of dlg.querySelectorAll('[data-close]'))b.onclick=()=>dlg.close();
+ const fa=$('#f-amt');if(fa)calcPad(fa);
  dlg.showModal();
  return f;
 }
