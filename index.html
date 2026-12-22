@@ -1408,8 +1408,9 @@ function pendingInbox(){
 }
 function confirmInbox(id){
  const x=INBOX.items.find(i=>i.id===id);if(!x)return;
- // 帳戶：先比對卡號末四碼，再比對通知來源裡的帳戶名稱，最後用上次用的帳戶
- const a=accs().find(a=>a.last4&&x.card&&a.last4===x.card)||accs().find(a=>x.src&&String(x.src).includes(a.name));
+ // 帳戶：先比對卡號末四碼，再比對通知來源（Apple Pay 卡名）裡的卡片名稱、帳戶名稱；忽略空白與大小寫
+ const nz=s=>String(s||'').replace(/\s+/g,'').toLowerCase(),src=nz(x.src);
+ const a=accs().find(a=>a.last4&&x.card&&a.last4===x.card)||accs().find(a=>src&&a.cardName&&src.includes(nz(a.cardName)))||accs().find(a=>src&&nz(a.name)&&src.includes(nz(a.name)));
  txSheet(null,{kind:x.refund?'in':'out',date:x.date,amt:+x.amt,note:x.merchant||'',acc:a?.id,src:x.id,raw:x.raw||''});
 }
 
