@@ -627,7 +627,7 @@ home:{
    <ul class="rows">${accs().map(a=>{const bl=cardBill(a);return `<li><div class="grow"><b>${h(a.name)}</b><span${billWarn(bl)?' class="out"':''}>${TYPE[a.type]||''}${bl?' · '+h(billText(bl)):''}</span></div>${accAmt(a,w.b)}</li>`}).join('')}</ul>
    ${S.acc.some(a=>acur(a)!=='TWD')?`<p class="small mute" style="margin:6px 0 0">外幣帳戶依 ${FX.d?h(ymdS(FX.d))+' 匯率':'匯率（尚未取得）'}換算成台幣。</p>`:''}`;
   // 本月自動扣繳：扣款日已到的在打開記帳時就會自動記入
-  const td=today(),au=S.recur.filter(r=>!r.paused&&recDue(r,m)).flatMap(r=>recDays(r).map(d=>({r,ds:m+'-'+pad(d)}))).sort((a,b)=>a.ds.localeCompare(b.ds));
+  const td=today(),au=S.recur.filter(r=>!r.paused&&recDue(r,m)).flatMap(r=>[...new Set(recDays(r).map(d=>recDate(m,d)))].map(ds=>({r,ds}))).sort((a,b)=>a.ds.localeCompare(b.ds));
   const ausum=k=>au.filter(x=>k(x)&&x.r.kind!=='in').reduce((s,x)=>s+(+x.r.amt||0),0),left=ausum(x=>x.ds>td);
   $('#h-auto').innerHTML=`<h3>本月自動扣繳 <small><a href="#setup" data-goauto>管理</a> <button type="button" class="btn ghost sm" data-addrec>新增</button></small></h3>`+(au.length?
    `<p class="small mute" style="margin:0 0 4px">本月扣款 ${money(ausum(()=>true))}${left?`，還要扣 <b class="out num">${money(left)}</b>，記得在帳戶留夠錢`:'，都已扣完'}。</p><ul class="rows">${au.map(({r,ds})=>{const io=r.kind;return `<li class="tap" data-rec="${h(r.id)}" tabindex="0" role="button">${io==='xfer'?xIco('xfer'):catIco(r.cat)}<div class="grow"><b>${h(r.note||(io==='xfer'?'轉帳':catName(r.cat)))}</b><span>${+ds.slice(8)} 日 · ${h(io==='xfer'?accName(r.acc)+' → '+accName(r.to):accName(r.acc))}</span></div><span class="tag">${ds<=td?'已記入':'待扣'}</span><span class="amt ${io==='out'?'out':io==='in'?'in':''}">${io==='out'?'−':io==='in'?'+':''}${money(r.amt).replace('−','')}</span></li>`}).join('')}</ul>`
@@ -1292,7 +1292,7 @@ function recSheet(r){
  <label class="fld big"><span>每次金額</span><input id="f-amt" inputmode="decimal" autocomplete="off" value="${r?h(r.amt):''}" placeholder="0"></label>
  <div id="f-cats" class="cats" role="radiogroup" aria-label="分類"></div>
  <div class="row2"><label class="fld"><span id="l-acc">帳戶</span><select id="f-acc">${accOpts(acc0)}</select></label><label class="fld" id="w-to"><span>轉入帳戶</span><select id="f-to">${accOpts(to0)}</select></label></div>
- <div class="row2"><label class="fld"><span>每幾個月一次（1＝每月，12＝每年）</span><input id="f-every" inputmode="numeric" value="${h(r?.every||1)}"></label><label class="fld"><span>幾號（1～28，多天用頓號隔開）</span><input id="f-day" inputmode="numeric" value="${h(r?recDays(r).join('、'):'')}" placeholder="例：5，或 6、16、26"></label></div>
+ <div class="row2"><label class="fld"><span>每幾個月一次（1＝每月，12＝每年）</span><input id="f-every" inputmode="numeric" value="${h(r?.every||1)}"></label><label class="fld"><span>幾號（1～31，多天用頓號隔開）</span><input id="f-day" inputmode="numeric" value="${h(r?recDays(r).join('、'):'')}" placeholder="例：5，或 6、16、26"></label></div>
  <label class="fld"><span>從哪個月開始（第一次記入的月份）</span><input type="month" id="f-from" value="${h(r?.from||thisM())}"></label>
  <label class="fld"><span>名稱（顯示在備註）</span><input id="f-note" value="${h(r?.note||'')}" maxlength="40" autocomplete="off" placeholder="例：手機月租"></label>
  ${r?`<label class="chk"><input type="checkbox" id="f-pause"${r.paused?' checked':''}><span>暫停（不再自動記入，已記的保留）</span></label>`:''}
@@ -1304,7 +1304,7 @@ function recSheet(r){
   const cat=dlg.querySelector('input[name=cat]:checked')?.value||null;
   if(kind!=='xfer'&&!cat)return '請選擇分類';
   if(kind==='xfer'&&to===acc)return '轉出和轉入帳戶不能相同';
-  if(!days.length||days.some(d=>!(Number.isInteger(d)&&d>=1&&d<=28)))return ['扣款日請填 1 到 28，多天用頓號隔開，例：6、16、26','#f-day'];
+  if(!days.length||days.some(d=>!(Number.isInteger(d)&&d>=1&&d<=31)))return ['扣款日請填 1 到 31，多天用頓號隔開，例：6、16、26；當月沒有的日子記在月底','#f-day'];
   const every=parseInt($('#f-every').value,10);if(!(every>=1&&every<=24))return '每幾個月請填 1 到 24';
   if(!/^\d{4}-\d{2}$/.test(from))return '請選擇開始月份';
   // 改了開始月份就從新的月份重算；其他修改保留已記入的進度
@@ -1343,7 +1343,9 @@ async function runRecurring(){
 }
 // 自動扣繳範本：[名稱, 支出分類, 分類所屬總類]
 const REC_TPL=[['股票定期定額','定期定額','投資理財'],['App 訂閱','App 訂閱','娛樂'],['影音串流','影音串流','娛樂'],['手機月租','電話網路','居住繳費'],['網路費','電話網路','居住繳費'],['房租','房租','居住繳費'],['保險','保險','醫療保險']];
-const recDays=r=>[...new Set((r.days?.length?r.days:[r.day]).map(Number).filter(d=>d>=1&&d<=28))].sort((a,b)=>a-b);
+const recDays=r=>[...new Set((r.days?.length?r.days:[r.day]).map(Number).filter(d=>d>=1&&d<=31))].sort((a,b)=>a-b);
+// 扣款日在該月的實際日期：當月沒有 29～31 號時記在最後一天（例：30 號遇到 2 月記 2/28）
+const recDate=(m,d)=>m+'-'+pad(Math.min(d,new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()));
 // 某個月是否輪到扣款（從開始月份起每 every 個月一次）
 const recDue=(r,m)=>r.from&&mIdx(m)>=mIdx(r.from)&&(mIdx(m)-mIdx(r.from))%(+r.every||1)===0;
 async function recurOnce(){
@@ -1355,7 +1357,7 @@ async function recurOnce(){
    const prev=[r.lastD,r.last&&r.last+'-31',recSeen[r.id+'|'+r.from]].filter(Boolean).sort().pop()||null;
    const ev=+r.every||1;let m=prev?prev.slice(0,7):r.from,lastD=prev,guard=0;
    while(guard++<36&&mIdx(m)<=mIdx(cm)){
-    for(const d of days){const ds=m+'-'+pad(d);if(prev&&ds<=prev)continue;if(ds>now)break;
+    for(const ds of new Set(days.map(d=>recDate(m,d)))){if(prev&&ds<=prev)continue;if(ds>now)break;
      // 固定 id：兩台裝置同時打開也只會有一筆；單日沿用舊 id
      await db.collection('tx').doc('r-'+r.id+'-'+(days.length>1?ds:m)).set({kind:r.kind,amt:r.amt,acc:r.acc,to:r.kind==='xfer'?r.to:null,cat:r.kind==='xfer'?null:r.cat,date:ds,note:r.note||'',rec:r.id,photos:[],ts:Date.now()});
      n++;lastD=ds}
