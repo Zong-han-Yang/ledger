@@ -1,0 +1,23 @@
+# 每個交易日傍晚（台灣時間 17:30）抓台股收盤價，更新網站的 prices.json
+name: 更新股價
+on:
+  schedule:
+    - cron: '30 9 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/prices.mjs
+      - name: 有變動才提交
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add prices.json
+          git diff --cached --quiet || (git commit -m "更新股價 $(date -u +%F)" && git push)
