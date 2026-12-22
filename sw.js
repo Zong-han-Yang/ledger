@@ -1,6 +1,6 @@
 // 離線用：網頁本身與圖示存在手機裡，沒網路也能打開；有網路時一律先抓最新版
 // 記帳資料不經過這裡（資料存在瀏覽器暫存與 Google 雲端硬碟）
-const CACHE = 'ledger-v2';
+const CACHE = 'ledger-v3';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon_20261219.png', 'icon.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
@@ -10,7 +10,7 @@ self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;
   // 只快取網頁、圖示、股價檔與字型；Google 登入、雲端硬碟、匯率等一律不經過這裡
-  const mine = u.origin === location.origin && (r.mode === 'navigate' || /\/(index\.html|manifest\.webmanifest|icon[\w-]*\.png|prices\.json)$/.test(u.pathname));
+  const mine = u.origin === location.origin && (r.mode === 'navigate' || /\/(index\.html|manifest\.webmanifest|icon[\w-]*\.png|prices\.json|invoice\.json)$/.test(u.pathname));
   const font = /fonts\.(googleapis|gstatic)\.com$/.test(u.hostname);
   if (!mine && !font) return;
   if (font) { // 字型：有就用存的
