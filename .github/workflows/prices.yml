@@ -1,4 +1,4 @@
-# 每個交易日傍晚（台灣時間 17:30）抓台股收盤價，更新網站的 prices.json
+# 每個交易日傍晚（台灣時間 17:30）抓台股收盤價與發票中獎號碼，更新網站的 prices.json、invoice.json
 name: 更新股價
 on:
   schedule:
@@ -15,9 +15,12 @@ jobs:
         with:
           node-version: 20
       - run: node tools/prices.mjs
+        continue-on-error: true
+      - run: node tools/invoice.mjs
+        continue-on-error: true
       - name: 有變動才提交
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add prices.json
+          git add prices.json invoice.json
           git diff --cached --quiet || (git commit -m "更新股價 $(date -u +%F)" && git push)
