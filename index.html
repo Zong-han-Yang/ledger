@@ -253,8 +253,8 @@ dialog form{padding:18px max(18px,env(safe-area-inset-left,0px)) 0}
 
 <script>
 {
-const NAMES={acc:'accounts',cat:'categories',tx:'tx',goal:'goals',glog:'goalLog',debt:'debts',recur:'recurring',done:'inboxDone',proj:'projects'};
-const S={acc:[],cat:[],tx:[],goal:[],glog:[],debt:[],recur:[],done:[],proj:[]};
+const NAMES={acc:'accounts',cat:'categories',tx:'tx',goal:'goals',glog:'goalLog',debt:'debts',recur:'recurring',done:'inboxDone',proj:'projects',trade:'trades'};
+const S={acc:[],cat:[],tx:[],goal:[],glog:[],debt:[],recur:[],done:[],proj:[],trade:[]};
 const fresh={};
 let db=null,dl=null,assets=null,loaded=false,shellOf=null,month='';
 const $=s=>document.querySelector(s);
@@ -265,6 +265,7 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+
 const thisM=()=>today().slice(0,7);
 month=thisM();
 let selDay='';// 明細月曆選中的日期；空字串 = 整月
+const RP={mode:'m',year:+month.slice(0,4),from:'',to:''};// 報表期間
 const shiftM=(m,k)=>{let[y,mo]=m.split('-').map(Number);mo+=k;while(mo<1){mo+=12;y--}while(mo>12){mo-=12;y++}return y+'-'+pad(mo)};
 const mLabel=m=>{const[y,mo]=m.split('-');return y+' 年 '+(+mo)+' 月'};
 const mIdx=m=>{const[y,mo]=m.split('-').map(Number);return y*12+mo-1};
@@ -296,6 +297,37 @@ async function fxUpdate(force){
   FX={d:today(),r,at:(j.time_last_update_unix||0)*1000};ls('fx',JSON.stringify(FX));if(loaded)render();return true}
  catch(e){return false}
 }
+/* ---------- 台股投資：買賣紀錄 trades；持股用平均成本法；錢從選的台幣帳戶進出，不算收支 ----------
+ 買進付出 = 股數 × 成交價 + 手續費；賣出收到 = 股數 × 成交價 − 手續費 − 證交稅
+ 股價：GitHub 每個交易日傍晚把證交所、櫃買中心收盤價存成 prices.json；沒有時用手動輸入或最後成交價 */
+const tradeCash=r=>{const g=(+r.qty||0)*(+r.price||0);return r.side==='sell'?g-(+r.fee||0)-(+r.tax||0):-(g+(+r.fee||0))};
+function holdings(upto){
+ const H={},sells=[];
+ for(const r of[...S.trade].sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.ts||0)-(b.ts||0))){
+  if(upto&&r.date>upto)continue;
+  const x=H[r.code]||(H[r.code]={code:r.code,name:r.name||r.code,qty:0,cost:0,real:0,last:0,lastD:''});
+  const q=+r.qty||0,p=+r.price||0;x.last=p;x.lastD=r.date;if(r.name)x.name=r.name;
+  if(r.side==='buy'){x.qty+=q;x.cost+=q*p+(+r.fee||0)}
+  else{const c=x.qty?x.cost/x.qty*Math.min(q,x.qty):0,real=q*p-(+r.fee||0)-(+r.tax||0)-c;x.real+=real;x.cost-=c;x.qty-=q;sells.push({...r,name:x.name,real,costOut:c})}
+ }
+ return{H,sells};
+}
+let PX=(()=>{try{return JSON.parse(ls('px'))||null}catch(e){return null}})()||{d:'',p:{}},PXALL=null;
+const PXM=()=>{try{return JSON.parse(ls('pxm'))||{}}catch(e){return{}}};// 手動股價 {代號:[價格, 日期]}
+let pxTry=0;// 失敗後 10 分鐘內不重抓
+async function pxUpdate(force){
+ if(!force&&(PX.d===today()&&PXALL||Date.now()-pxTry<6e5))return true;pxTry=Date.now();
+ try{const j=await(await fetch('prices.json?d='+today(),{cache:'no-cache'})).json();if(!j?.p)throw 0;PXALL=j;
+  const p={};for(const c of new Set(S.trade.map(r=>r.code)))if(j.p[c])p[c]=j.p[c];
+  PX={d:today(),at:j.d,p:{...PX.p,...p}};ls('px',JSON.stringify(PX));if(loaded)render();return true}
+ catch(e){return false}
+}
+// 目前股價：收盤價與手動價取日期較新的；都沒有就用最後成交價
+function priceOf(x){const m=PXM()[x.code],all=PXALL?.p?.[x.code],c=all||PX.p[x.code],cd=all?PXALL.d:PX.at;
+ const cands=[m&&{v:+m[0],d:m[1],src:'手動'},c&&cd&&{v:+c[0],d:cd,src:'收盤'},x.last&&{v:x.last,d:x.lastD,src:'成交價'}].filter(Boolean);
+ return cands.sort((a,b)=>(b.d||'').localeCompare(a.d||''))[0]||{v:0,d:'',src:''}}
+const stockName=c=>PXALL?.p?.[c]?.[1]||PX.p[c]?.[1]||S.trade.find(r=>r.code===c&&r.name)?.name||'';
+function invValue(){const{H}=holdings();let mv=0,cost=0;for(const x of Object.values(H))if(x.qty>0){mv+=x.qty*priceOf(x).v;cost+=x.cost}return{mv,cost}}
 // 某筆紀錄在某帳戶（side='to' 為轉入方）的金額，用該帳戶的幣別
 const amtIn=(t,side)=>{const c=acur(find('acc',side==='to'?t.to:t.acc));return c==='TWD'?+t.amt||0:side==='to'?+(t.tamt??t.famt)||0:+t.famt||0};
 async function shrink(file){
@@ -355,9 +387,11 @@ function photoBox(existing,label){
 }
 const phNote=n=>n?`（${n} 張照片）`:'';
 
-function balances(skip){
+// upto = 只算到這一天（含）的紀錄；股票買賣的錢也從帳戶進出
+function balances(skip,upto){
  const b={};for(const a of S.acc)b[a.id]=+a.init||0;
- for(const t of S.tx){if(t.id===skip)continue;const a=amtIn(t);
+ for(const r of S.trade){if(upto&&r.date>upto)continue;b[r.acc]=(b[r.acc]||0)+tradeCash(r)}
+ for(const t of S.tx){if(t.id===skip||upto&&t.date>upto)continue;const a=amtIn(t);
   if(t.kind==='out')b[t.acc]=(b[t.acc]||0)-a;
   else if(t.kind==='in')b[t.acc]=(b[t.acc]||0)+a;
   else if(t.kind==='xfer'){b[t.acc]=(b[t.acc]||0)-a;b[t.to]=(b[t.to]||0)+amtIn(t,'to')}
@@ -376,13 +410,35 @@ const dCat=d=>d.cat&&find('cat',d.cat)?h(catName(d.cat))+' · ':'';
 function loanTitle(t,d){if(!d)return '借貸';if(!d.loan&&!t.init)return d.dir==='ar'?'收款':'付款';return d.dir==='ar'?(t.init?'借出':'收回借款'):(t.init?'借入':'償還借款')}
 // big = 勾了「不算日常支出」的分類（出資、買車頭期款等），仍算在 out 裡，但不列入平均支出
 // 應收付的收款、付款（含舊資料記成收入／支出的）都不算收支
-function stats(m){let inc=0,out=0,big=0;const by={};for(const t of S.tx){if(!t.date||t.date.slice(0,7)!==m||t.debt)continue;const a=+t.amt||0;if(t.kind==='in')inc+=a;else if(t.kind==='out'){out+=a;by[t.cat]=(by[t.cat]||0)+a;if(find('cat',t.cat)?.big)big+=a}}return{inc,out,by,big}}
+// a～b 之間（含）的收支；by = 各支出分類，byIn = 各收入分類
+function statsR(a,b){let inc=0,out=0,big=0;const by={},byIn={};for(const t of S.tx){if(!t.date||t.date<a||t.date>b||t.debt)continue;const v=+t.amt||0;if(t.kind==='in'){inc+=v;byIn[t.cat]=(byIn[t.cat]||0)+v}else if(t.kind==='out'){out+=v;by[t.cat]=(by[t.cat]||0)+v;if(find('cat',t.cat)?.big)big+=v}}return{inc,out,by,byIn,big}}
+const stats=m=>statsR(m+'-01',m+'-31');
+const mEnd=m=>dayIn(m,31);
+// 某天結束時的淨資產（外幣用今天匯率）；股票 market=true 用目前股價，否則用成本
+function netAt(end,market){const b=balances(null,end);let v=0;for(const a of S.acc)v+=(b[a.id]||0)*rate(acur(a));for(const x of Object.values(holdings(end).H))if(x.qty>0)v+=market?x.qty*priceOf(x).v:x.cost;return v}
 function worth(){
  const b=balances();let assets=0,debt=0;
  // 外幣帳戶依今天匯率換成台幣
  for(const a of S.acc){const v=(b[a.id]||0)*rate(acur(a));if(a.type==='card')debt+=v;else assets+=v}
- return{b,assets,debt,net:assets+debt};
+ const inv=S.trade.length?invValue():{mv:0,cost:0};
+ return{b,assets,debt,inv,net:assets+debt+inv.mv};
 }
+
+/* 信用卡帳單：close 結帳日、payday 繳款日（每月幾號；超過當月天數算月底）
+ 本期應繳 = 結帳日當天的未繳金額 − 結帳後轉進這張卡的繳款；未出帳 = 結帳後到今天的新消費 */
+const dayIn=(m,d)=>m+'-'+pad(Math.min(d,new Date(+m.slice(0,4),+m.slice(5),0).getDate()));
+const dDiff=(a,b)=>Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5);
+function cardBill(a,td=today()){
+ if(a?.type!=='card'||!+a.close)return null;
+ let close=dayIn(td.slice(0,7),+a.close);if(close>td)close=dayIn(shiftM(td.slice(0,7),-1),+a.close);
+ let due=null;if(+a.payday){due=dayIn(close.slice(0,7),+a.payday);if(due<=close)due=dayIn(shiftM(close.slice(0,7),1),+a.payday)}
+ const owe=Math.max(0,-(balances(null,close)[a.id]||0)),now=-(balances(null,td)[a.id]||0);
+ const paid=S.tx.filter(t=>t.kind==='xfer'&&t.to===a.id&&t.date>close&&t.date<=td).reduce((s,t)=>s+amtIn(t,'to'),0);
+ const left=Math.max(0,Math.round((owe-paid)*100)/100);
+ return{close,due,owe,paid,left,unbilled:Math.max(0,Math.round((now-owe+paid)*100)/100),days:due?dDiff(td,due):null};
+}
+const billText=b=>!b?'':b.owe<=0?'本期沒有帳單':b.left<=0?'本期已繳清':`本期應繳 ${money(b.left)}`+(b.due?` · ${ymdS(b.due).slice(5)} 繳款`+(b.days<0?'（已過期）':b.days===0?'（今天）':`（剩 ${b.days} 天）`):'');
+const billWarn=b=>b&&b.left>0&&b.days!=null&&b.days<=3;
 
 /* ---------- 畫面 ---------- */
 const route=()=>{const v=location.hash.slice(1);return VIEWS[v]?v:'home'};
@@ -486,6 +542,7 @@ home:{
   const ib=$('#h-inbox');ib.onclick=e=>{const li=e.target.closest('[data-ib]');if(li)confirmInbox(li.dataset.ib)};
   ib.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-ib]')){e.preventDefault();confirmInbox(e.target.dataset.ib)}}},
  fill(){
+  if(S.trade.length)pxUpdate();
   const m=thisM(),st=stats(m),bc=cats('out').filter(c=>+c.budget>0),bud=bc.reduce((s,c)=>s+(+c.budget),0),bal=st.inc-st.out;
   // 只拿有設預算的分類跟預算比，沒設預算的支出另列
   const used=bc.reduce((s,c)=>s+(st.by[c.id]||0),0),unb=Object.entries(st.by).reduce((s,[id,v])=>{return bc.some(c=>c.id===id)||find('cat',id)?.big?s:s+v},0);
@@ -503,12 +560,13 @@ home:{
   const rec=sortTx(S.tx).slice(0,8);
   $('#h-recent').innerHTML=`<h3>最近紀錄 <small><a href="#list">全部明細</a></small></h3>`+(rec.length?`<ul class="rows">${rec.map(txRow).join('')}</ul>`:`<p class="empty">還沒有紀錄。按「記一筆」開始。</p>`);
   const w=worth(),dt=debtTotals();
-  $('#h-worth').innerHTML=`<h3>資產狀況</h3><div class="nw">
+  $('#h-worth').innerHTML=`<h3>資產狀況 <small><a href="#inv">股票投資</a></small></h3><div class="nw">
    <div class="key" style="grid-column:1/-1"><span>淨資產</span><b class="num${w.net<0?' out':''}">${money(w.net)}</b></div>
-   ${w.debt?`<div><span>現金與存款</span><b class="num">${money(w.assets)}</b></div><div><span>信用卡未繳</span><b class="num out">${money(-w.debt)}</b></div>`:''}
+   ${w.debt||w.inv.mv?`<div><span>現金與存款</span><b class="num">${money(w.assets)}</b></div>`:''}${w.debt?`<div><span>信用卡未繳</span><b class="num out">${money(-w.debt)}</b></div>`:''}
+   ${S.trade.length?`<a href="#inv"><span>股票市值</span><b class="num">${money(w.inv.mv)}</b></a>`:''}
    ${dt.ar?`<a href="#debts"><span>應收未收</span><b class="num in">${money(dt.ar)}</b></a>`:''}${dt.ap?`<a href="#debts"><span>應付未付</span><b class="num out">${money(dt.ap)}</b></a>`:''}</div>
-   ${w.debt?'<p class="small mute" style="margin:0 0 8px">淨資產 = 現金與存款 − 信用卡未繳。</p>':''}
-   <ul class="rows">${accs().map(a=>`<li><div class="grow"><b>${h(a.name)}</b><span>${TYPE[a.type]||''}</span></div>${accAmt(a,w.b)}</li>`).join('')}</ul>
+   ${w.debt||w.inv.mv?`<p class="small mute" style="margin:0 0 8px">淨資產 = 現金與存款${w.debt?' − 信用卡未繳':''}${w.inv.mv?' ＋ 股票市值':''}。</p>`:''}
+   <ul class="rows">${accs().map(a=>{const bl=cardBill(a);return `<li><div class="grow"><b>${h(a.name)}</b><span${billWarn(bl)?' class="out"':''}>${TYPE[a.type]||''}${bl?' · '+h(billText(bl)):''}</span></div>${accAmt(a,w.b)}</li>`}).join('')}</ul>
    ${S.acc.some(a=>acur(a)!=='TWD')?`<p class="small mute" style="margin:6px 0 0">外幣帳戶依 ${FX.d?h(ymdS(FX.d))+' 匯率':'匯率（尚未取得）'}換算成台幣。</p>`:''}`;
   // 本月自動扣繳：扣款日已到的在打開記帳時就會自動記入
   const td=today(),au=S.recur.filter(r=>!r.paused&&recDue(r,m)).flatMap(r=>recDays(r).map(d=>({r,ds:m+'-'+pad(d)}))).sort((a,b)=>a.ds.localeCompare(b.ds));
@@ -566,35 +624,71 @@ proj:{
  }
 },
 report:{
- shell:()=>`<div class="hero band"><div class="wrap">${picker()}<div id="r-top"></div></div></div><div class="band"><div class="wrap grid two"><section id="r-cat"></section><section id="r-trend"></section></div></div>`,
- bind(){bindPicker()},
+ // 期間：m 月（用上方共用的 month）、y 年、c 自訂起訖
+ shell:()=>`<div class="hero band"><div class="wrap"><div class="seg" role="radiogroup" aria-label="報表期間" style="max-width:360px">${[['m','月'],['y','年'],['c','自訂期間']].map(([k,v])=>`<label><input type="radio" name="rmode" value="${k}"${k===RP.mode?' checked':''}><span>${v}</span></label>`).join('')}</div>${picker()}<div class="row2" id="r-cus" hidden style="max-width:420px"><label class="fld"><span>開始日</span><input type="date" id="r-from"></label><label class="fld"><span>結束日</span><input type="date" id="r-to"></label></div><div id="r-top"></div></div></div><div class="band"><div class="wrap grid two"><section id="r-cat"></section><section id="r-trend"></section><section id="r-worth"></section><section id="r-tax"><h3>年度報稅整理表</h3><p class="small mute">整理一整年的收入、可能跟報稅有關的支出（醫療、保險、房租、捐贈、學費等）與股票已實現損益，下載成 Excel。只整理數字，能不能扣除請依財政部規定。</p><button class="btn ghost" type="button" id="r-taxbtn">下載年度整理表</button></section></div></div>`,
+ bind(){
+  const sh=k=>{if(RP.mode==='y')RP.year+=k;else month=shiftM(month,k);render()};
+  $('#m-prev').onclick=()=>sh(-1);$('#m-next').onclick=()=>sh(1);$('#m-now').onclick=()=>{month=thisM();RP.year=+today().slice(0,4);render()};
+  for(const x of document.querySelectorAll('input[name=rmode]'))x.onchange=()=>{RP.mode=x.value;render()};
+  $('#r-from').onchange=$('#r-to').onchange=()=>{RP.from=$('#r-from').value;RP.to=$('#r-to').value;render()};
+  $('#r-taxbtn').onclick=taxSheet},
  fill(){
-  $('#m-lab').textContent=mLabel(month);
-  const st=stats(month),bal=st.inc-st.out,rate=st.inc>0&&bal>=0?bal/st.inc:null;
-  const head=rate!=null?`本月存下收入的 ${Math.round(rate*100)}%`:bal<0?`本月支出多於收入 ${money(-bal)}`:'本月尚無收支';
-  $('#r-top').innerHTML=`<h2 class="num" style="font-size:clamp(28px,5vw,44px);margin:8px 0 16px">${head}</h2>
+  const md=RP.mode;if(!RP.from){RP.from=shiftM(thisM(),-2)+'-01';RP.to=today()}
+  $('#r-cus').hidden=md!=='c';document.querySelector('.picker').hidden=md==='c';$('#r-from').value=RP.from;$('#r-to').value=RP.to;
+  let a,b,label;
+  if(md==='y'){a=RP.year+'-01-01';b=RP.year+'-12-31';label=RP.year+' 年'}
+  else if(md==='c'){a=RP.from<=RP.to?RP.from:RP.to;b=RP.from<=RP.to?RP.to:RP.from;label=ymdS(a)+' ～ '+ymdS(b)}
+  else{a=month+'-01';b=month+'-31';label=mLabel(month)}
+  $('#m-lab').textContent=md==='y'?RP.year+' 年':mLabel(month);
+  const st=statsR(a,b),bal=st.inc-st.out,rate=st.inc>0&&bal>=0?bal/st.inc:null;
+  const head=rate!=null?`${label}存下收入的 ${Math.round(rate*100)}%`:bal<0?`${label}支出多於收入 ${money(-bal)}`:`${label}尚無收支`;
+  // 跟去年同期比
+  const py=s=>(+s.slice(0,4)-1)+s.slice(4),ps=statsR(py(a),py(b));
+  const chg=(now,old)=>old>0?`${now>=old?'+':'−'}${Math.round(Math.abs(now-old)/old*100)}%`:'—';
+  const cmp=ps.inc||ps.out?`<p class="formula num">比去年同期：收入 ${money(st.inc)} vs ${money(ps.inc)}（${chg(st.inc,ps.inc)}）· 支出 ${money(st.out)} vs ${money(ps.out)}（${chg(st.out,ps.out)}）</p>`:'';
+  $('#r-top').innerHTML=`<h2 class="num" style="font-size:clamp(26px,5vw,44px);margin:8px 0 16px">${h(head)}</h2>
    <div class="figs"><div><span>收入</span><b class="in">${money(st.inc)}</b></div><div><span>支出</span><b class="out">${money(st.out)}</b></div><div><span>結餘</span><b>${money(bal)}</b></div></div>
    ${rate!=null?`<p class="formula num">儲蓄率 = 結餘 ÷ 收入 = ${money(bal)} ÷ ${money(st.inc)} = ${Math.round(rate*100)}%</p>`:''}
-   ${st.big>0?`<p class="formula num">日常支出 = 支出 − 不算日常支出 = ${money(st.out)} − ${money(st.big)} = ${money(st.out-st.big)}</p>`:''}`;
-  const rows=Object.entries(st.by).map(([id,v])=>({id,v,c:find('cat',id)})).sort((a,b)=>b.v-a.v);
-  const max=Math.max(...rows.map(r=>Math.max(r.v,+r.c?.budget||0)),1);
-  // 有總類的分類先加總成一列，底下再列細項；沒總類的單獨一列
+   ${st.big>0?`<p class="formula num">日常支出 = 支出 − 不算日常支出 = ${money(st.out)} − ${money(st.big)} = ${money(st.out-st.big)}</p>`:''}${cmp}`;
+  // 預算是每月的：年／自訂期間不畫預算線
+  const useBud=md==='m';
+  const rows=Object.entries(st.by).map(([id,v])=>({id,v,c:find('cat',id)})).sort((x,y)=>y.v-x.v);
+  const bud=r=>useBud?+r.c?.budget||0:0;
   const gs=[];for(const r of rows){const g=grpOf(r.c)||null;let e=gs.find(x=>x.g===g);if(!e){e={g,v:0,rs:[]};gs.push(e)}e.v+=r.v;e.rs.push(r)}
-  gs.sort((a,b)=>b.v-a.v);const pct=v=>{const p=st.out?v/st.out*100:0;return `<small>${p>0&&p<1?'<1':Math.round(p)}%</small>`};
-  const gmax=Math.max(1,...gs.map(e=>e.v),...rows.map(r=>+r.c?.budget||0));
-  const barH=(v,b)=>{const over=b&&v>b;return [`<div class="bar"><i class="${over?'warn':''}" style="width:${v/gmax*100}%"></i>${b?`<span class="lim" style="left:calc(${b/gmax*100}% - 1px)"></span>`:''}</div>`,over]};
-  const cRow=r=>{const [bar,over]=barH(r.v,+r.c?.budget||0);return `<div class="r sub"><span>${h(r.c?.name||'未分類')}${pct(r.v)}</span>${bar}<span class="num ${over?'out':''}">${money(r.v)}</span></div>`};
-  // 總類一列（名稱、比例、小計、長條）；有兩個以上細項時可展開
-  const gIn=(e,label,b)=>{const [bar,over]=barH(e.v,b);return `<span class="gl">${e.g?gIco(e.g,1):''}${label} ${pct(e.v)}</span><b class="num ${over?'out':''}">${money(e.v)}</b>${bar}`};
-  const gRow=e=>{const nm=e.g?e.g[0]:'未分總類';if(e.rs.length===1){const r=e.rs[0],cn=r.c?.name||'未分類';return `<div class="gd"><div class="r g">${gIn(e,h(nm)+(cn!==nm?' · '+h(cn):''),+r.c?.budget||0)}</div></div>`}
+  gs.sort((x,y)=>y.v-x.v);const pct=v=>{const p=st.out?v/st.out*100:0;return `<small>${p>0&&p<1?'<1':Math.round(p)}%</small>`};
+  const gmax=Math.max(1,...gs.map(e=>e.v),...rows.map(bud));
+  const barH=(v,bb)=>{const over=bb&&v>bb;return [`<div class="bar"><i class="${over?'warn':''}" style="width:${v/gmax*100}%"></i>${bb?`<span class="lim" style="left:calc(${bb/gmax*100}% - 1px)"></span>`:''}</div>`,over]};
+  const cRow=r=>{const [bar,over]=barH(r.v,bud(r));return `<div class="r sub"><span>${h(r.c?.name||'未分類')}${pct(r.v)}</span>${bar}<span class="num ${over?'out':''}">${money(r.v)}</span></div>`};
+  const gIn=(e,lb,bb)=>{const [bar,over]=barH(e.v,bb);return `<span class="gl">${e.g?gIco(e.g,1):''}${lb} ${pct(e.v)}</span><b class="num ${over?'out':''}">${money(e.v)}</b>${bar}`};
+  const gRow=e=>{const nm=e.g?e.g[0]:'未分總類';if(e.rs.length===1){const r=e.rs[0],cn=r.c?.name||'未分類';return `<div class="gd"><div class="r g">${gIn(e,h(nm)+(cn!==nm?' · '+h(cn):''),bud(r))}</div></div>`}
    return `<details class="gd"><summary class="r g">${gIn(e,h(nm),0)}</summary>${e.rs.map(cRow).join('')}</details>`};
-  $('#r-cat').innerHTML=`<h3>支出分類 <small>直線 = 預算</small></h3>`+(rows.length?`<p class="small mute" style="margin:-4px 0 4px">點總類看細項。</p><div class="cbars">${gs.map(gRow).join('')}</div>`:`<p class="empty">這個月沒有支出紀錄。</p>`);
-  const first=S.tx.reduce((a,t)=>t.date&&(!a||t.date<a)?t.date:a,'').slice(0,7);
-  const ms=[];for(let k=5;k>=0;k--){const m=shiftM(month,-k);if(first&&m>=first)ms.push(m)}
-  if(!ms.length){$('#r-trend').innerHTML='<h3>近 6 個月收支</h3><p class="empty">這段期間還沒有紀錄。</p>';return}
-  // 支出只畫日常支出，出資等「不算日常支出」另外標註，避免一筆大額把其他月份壓扁
-  const ss=ms.map(m=>{const s=stats(m);return{m,...s,day:s.out-s.big}}),tm=Math.max(...ss.map(s=>Math.max(s.inc,s.day)),1),anyBig=ss.some(s=>s.big>0);
-  $('#r-trend').innerHTML=`<h3>近 ${ms.length} 個月收支</h3><div class="legend"><span><i style="background:var(--slate)"></i>收入</span><span><i style="background:var(--red)"></i>日常支出</span></div>${anyBig?'<p class="small mute" style="margin:0 0 6px">不算日常支出（出資等）另外標在下方，不畫進長條。</p>':''}<div class="trend">${ss.map(s=>`<div class="r"><span class="num">${h(mLabel(s.m))}</span><div class="pair"><div><i style="width:${s.inc/tm*70}%;background:var(--slate)"></i><span class="num">${money(s.inc)}</span></div><div><i style="width:${s.day/tm*70}%;background:var(--red)"></i><span class="num">${money(s.day)}</span></div>${s.big>0?`<div><span class="num small mute">＋不算日常 ${money(s.big)}</span></div>`:''}</div></div>`).join('')}</div>`;
+  $('#r-cat').innerHTML=`<h3>支出分類 ${useBud?'<small>直線 = 預算</small>':''}</h3>`+(rows.length?`<p class="small mute" style="margin:-4px 0 4px">點總類看細項。</p><div class="cbars">${gs.map(gRow).join('')}</div>`:`<p class="empty">這段期間沒有支出紀錄。</p>`);
+  // 每月收支：月 = 近 6 個月；年 = 該年 12 個月；自訂 = 期間內各月（最多 24 個月）
+  const first=S.tx.reduce((x,t)=>t.date&&(!x||t.date<x)?t.date:x,'').slice(0,7);
+  let ms=[];
+  if(md==='m')for(let k=5;k>=0;k--)ms.push(shiftM(month,-k));
+  else{for(let m=a.slice(0,7);m<=b.slice(0,7)&&ms.length<240;m=shiftM(m,1))ms.push(m);ms=ms.slice(-24)}
+  ms=ms.filter(m=>first&&m>=first&&m<=thisM());
+  if(!ms.length)$('#r-trend').innerHTML='<h3>每月收支</h3><p class="empty">這段期間還沒有紀錄。</p>';
+  else{const ss=ms.map(m=>{const s=stats(m);return{m,...s,day:s.out-s.big}}),tm=Math.max(...ss.map(s=>Math.max(s.inc,s.day)),1),anyBig=ss.some(s=>s.big>0);
+   $('#r-trend').innerHTML=`<h3>每月收支 <small>${ms.length} 個月</small></h3><div class="legend"><span><i style="background:var(--slate)"></i>收入</span><span><i style="background:var(--red)"></i>日常支出</span></div>${anyBig?'<p class="small mute" style="margin:0 0 6px">不算日常支出（出資等）另外標在下方，不畫進長條。</p>':''}<div class="trend">${ss.map(s=>`<div class="r"><span class="num">${h(mLabel(s.m))}</span><div class="pair"><div><i style="width:${s.inc/tm*70}%;background:var(--slate)"></i><span class="num">${money(s.inc)}</span></div><div><i style="width:${s.day/tm*70}%;background:var(--red)"></i><span class="num">${money(s.day)}</span></div>${s.big>0?`<div><span class="num small mute">＋不算日常 ${money(s.big)}</span></div>`:''}</div></div>`).join('')}</div>`}
+  // 資產走勢：近 12 個月每月月底的淨資產
+  const f0=[S.tx.reduce((x,t)=>t.date&&(!x||t.date<x)?t.date:x,''),S.trade.reduce((x,t)=>t.date&&(!x||t.date<x)?t.date:x,'')].filter(Boolean).sort()[0]?.slice(0,7);
+  const wm=[];for(let k=11;k>=0;k--){const m=shiftM(thisM(),-k);if(f0&&m>=f0)wm.push(m)}
+  if(!wm.length){$('#r-worth').innerHTML='<h3>資產走勢</h3><p class="empty">還沒有紀錄。</p>';return}
+  const pts=wm.map(m=>{const now=m===thisM();return{m,v:netAt(now?today():mEnd(m),now)}});
+  const vs=pts.map(p=>p.v),lo=Math.min(...vs),hi=Math.max(...vs),span=hi-lo||Math.max(1,Math.abs(hi)*.1),W=320,H=150,P=14;
+  const X=i=>pts.length>1?P+i*(W-2*P)/(pts.length-1):W/2,Y=v=>H-24-(v-lo)/span*(H-48);
+  const line=pts.map((p,i)=>`${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' '),last=pts.at(-1),firstP=pts[0],dv=last.v-firstP.v;
+  $('#r-worth').innerHTML=`<h3>資產走勢 <small>每月月底淨資產</small></h3>
+   <p class="num" style="margin:0 0 6px"><b>${money(last.v)}</b> <span class="small ${dv<0?'out':'in'}">${pts.length>1?`比 ${h(mLabel(firstP.m))} ${dv>=0?'+':'−'}${money(Math.abs(dv))}`:''}</span></p>
+   <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="近 ${pts.length} 個月淨資產：${pts.map(p=>mLabel(p.m)+' '+money(p.v)).join('、')}" style="display:block;overflow:visible">
+    <polyline points="${line}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${pts.map((p,i)=>`<circle cx="${X(i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${i===pts.length-1?4:2.5}" fill="var(--acc)"/>`).join('')}
+    ${pts.map((p,i)=>i%Math.ceil(pts.length/6)===0||i===pts.length-1?`<text x="${X(i).toFixed(1)}" y="${H-4}" text-anchor="middle" font-size="11" fill="var(--mute)">${+p.m.slice(5)}月</text>`:'').join('')}
+    <text x="${P}" y="12" font-size="11" fill="var(--mute)">最高 ${money(hi)}</text><text x="${W-P}" y="12" text-anchor="end" font-size="11" fill="var(--mute)">最低 ${money(lo)}</text>
+   </svg>
+   <p class="small mute" style="margin:6px 0 0">外幣依今天匯率換算${S.trade.length?'；股票在過去月份以成本計，本月以目前股價計':''}。</p>`;
  }
 },
 debts:{
@@ -620,10 +714,32 @@ debts:{
   $('#d-done').innerHTML=`<h3>已結清 <small>最近 20 筆</small></h3>`+(done.length?`<ul class="rows">${done.map(d=>`<li class="tap" data-debt="${h(d.id)}" tabindex="0" role="button">${dIco(d)}<div class="grow"><b>${h(d.who)}</b><span>${dCat(d)}${DIR[d.dir]} · ${d.loan?'借貸':'款項'} · ${h(dLabel(d.date))}</span></div><span class="amt num mute">${money(d.amt)}</span></li>`).join('')}</ul>`:`<p class="empty">還沒有結清的項目。</p>`);
  }
 },
+inv:{
+ shell:()=>`<div class="hero band"><div class="wrap"><div class="kick"><a href="#home">‹ 總覽</a></div><div id="i-top"></div></div></div><div class="band"><div class="wrap grid two"><section id="i-hold"></section><section id="i-log"></section></div></div>`,
+ bind(){
+  $('#i-top').onclick=async e=>{if(e.target.closest('#i-add'))tradeSheet();else if(e.target.closest('#i-px')){toast(await pxUpdate(true)?'股價已更新':'抓不到股價，可點持股手動輸入');render()}};
+  $('#i-hold').onclick=e=>{const li=e.target.closest('[data-hold]');if(li)holdSheet(li.dataset.hold)};
+  $('#i-log').onclick=e=>{const li=e.target.closest('[data-tr]');if(li)tradeSheet(find('trade',li.dataset.tr))};
+  for(const id of['i-hold','i-log'])$('#'+id).onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-hold],[data-tr]')){e.preventDefault();e.target.click()}}},
+ fill(){
+  if(S.trade.length)pxUpdate();
+  const{H}=holdings(),xs=Object.values(H).filter(x=>x.qty>0).map(x=>({...x,px:priceOf(x)})).map(x=>({...x,mv:x.qty*x.px.v,pl:x.qty*x.px.v-x.cost})).sort((a,b)=>b.mv-a.mv);
+  const mv=xs.reduce((s,x)=>s+x.mv,0),cost=xs.reduce((s,x)=>s+x.cost,0),pl=mv-cost,y=today().slice(0,4),real=holdings().sells.filter(s=>s.date?.startsWith(y)).reduce((s,x)=>s+x.real,0);
+  const sg=v=>(v>0?'+':v<0?'−':'')+money(v).replace('−','');
+  $('#i-top').innerHTML=`<h2 class="num" style="margin:6px 0 14px">股票市值 ${money(mv)}</h2>
+   <div class="figs"><div><span>成本</span><b>${money(cost)}</b></div><div><span>未實現損益</span><b class="${pl<0?'out':pl>0?'in':''}">${sg(pl)}</b></div><div><span>${y} 已實現</span><b class="${real<0?'out':real>0?'in':''}">${sg(real)}</b></div></div>
+   ${cost?`<p class="formula num">報酬率 = 未實現損益 ÷ 成本 = ${sg(pl)} ÷ ${money(cost)} = ${(pl/cost*100).toFixed(1)}%</p>`:''}
+   <div class="tools" style="margin-top:12px"><button class="btn pri" type="button" id="i-add">新增買賣</button><button class="btn ghost" type="button" id="i-px">更新股價</button></div>
+   <p class="small mute" style="margin:6px 0 0">${PX.at?`收盤價日期 ${h(ymdS(PX.at))}，每個交易日傍晚更新。`:'還沒取得收盤價，先用最後成交價計算；可點持股手動輸入目前股價。'}買賣的錢從選的帳戶進出，不算收入或支出；股利請用「記一筆」記成收入。</p>`;
+  $('#i-hold').innerHTML=`<h3>持股 <small>${xs.length} 檔</small></h3>`+(xs.length?`<ul class="rows">${xs.map(x=>`<li class="tap" data-hold="${h(x.code)}" tabindex="0" role="button">${ico(x.name,hue(x.code))}<div class="grow"><b>${h(x.name)} <small class="mute">${h(x.code)}</small></b><span class="num">${x.qty.toLocaleString('en-US')} 股 · 均價 ${(x.cost/x.qty).toFixed(2)} · 現價 ${x.px.v}${x.px.src==='收盤'?'':'（'+x.px.src+'）'}</span></div><span class="amt num">${money(x.mv)}<small style="display:block;font-weight:400;font-size:12px" class="${x.pl<0?'out':x.pl>0?'in':'mute'}">${sg(x.pl)}</small></span></li>`).join('')}</ul>`:'<p class="empty">還沒有持股。按「新增買賣」記下第一筆買進。</p>');
+  const log=[...S.trade].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.ts||0)-(a.ts||0)).slice(0,30);
+  $('#i-log').innerHTML=`<h3>買賣紀錄 <small>最近 30 筆</small></h3>`+(log.length?`<ul class="rows">${log.map(r=>`<li class="tap" data-tr="${h(r.id)}" tabindex="0" role="button">${xIco('loan')}<div class="grow"><b>${r.side==='buy'?'買進':'賣出'} ${h(r.name||r.code)}</b><span class="num">${h(dLabel(r.date))} · ${(+r.qty).toLocaleString('en-US')} 股 × ${+r.price} · ${h(accName(r.acc))}</span></div><span class="amt num ${r.side==='buy'?'out':'in'}">${sg(tradeCash(r))}</span></li>`).join('')}</ul>`:'<p class="empty">還沒有買賣紀錄。</p>');
+ }
+},
 setup:{
  shell:()=>`<div class="band"><div class="wrap grid two"><div class="grid"><section><h3>帳戶 <small><button class="btn ghost sm" type="button" id="s-addacc">新增帳戶</button></small></h3><div id="s-acc"></div></section><section><h3>備份</h3>
   <p class="small mute">資料存在你的 Google 雲端硬碟「個人記帳」資料夾（記帳資料.json，照片在「照片」子資料夾），手機與電腦開啟或切回畫面時同步。建議每月下載一次備份。備份檔只記錄照片的編號，不含照片本身。</p>
-  <div class="tools"><button class="btn ghost" type="button" id="s-sync">立即同步</button><button class="btn pri" type="button" id="s-dl">下載備份檔</button><button class="btn ghost" type="button" id="s-copy">複製備份內容</button></div>
+  <div class="tools"><button class="btn ghost" type="button" id="s-sync">立即同步</button><button class="btn pri" type="button" id="s-dl">下載備份檔</button><button class="btn ghost" type="button" id="s-copy">複製備份內容</button><button class="btn ghost" type="button" id="s-csv">從其他 App 匯入（CSV）</button></div>
   <textarea id="s-out" readonly hidden aria-label="備份內容"></textarea>
   <details class="calc" style="margin-top:12px"><summary>從備份還原</summary>
   <p class="small mute">選擇備份檔，或把備份內容貼在下面。同一筆資料會以備份為準，現有的其他資料不會被刪除。</p>
@@ -639,7 +755,7 @@ setup:{
   $('#s-rec').onclick=e=>{const r=e.target.closest('[data-rec]');if(r)recSheet(find('recur',r.dataset.rec))};
   $('#s-acc').onclick=e=>{const r=e.target.closest('[data-acc]');if(r)accSheet(find('acc',r.dataset.acc))};
   $('#s-cat').onclick=e=>{const r=e.target.closest('[data-cat]');if(r)catSheet(find('cat',r.dataset.cat))};
-  $('#s-dl').onclick=downloadBackup;$('#s-copy').onclick=copyBackup;
+  $('#s-dl').onclick=downloadBackup;$('#s-copy').onclick=copyBackup;$('#s-csv').onclick=csvImportSheet;
   $('#s-sync').onclick=()=>syncNow();
   $('#s-fxup').onclick=async()=>{toast(await fxUpdate(true)?'匯率已更新':'匯率更新失敗，請確認網路後再試');render()};
   $('#s-out-g').onclick=()=>{openSheet('登出 Google',`<p>登出後會清除這台裝置上的暫存資料，記帳資料仍保留在你的 Google 雲端硬碟，重新登入即可取回。</p>`,async()=>{await logout()});const sv=$('#s-save');sv.textContent='登出';sv.classList.remove('pri');sv.classList.add('ghost','danger')};
@@ -648,7 +764,7 @@ setup:{
  },
  fill(){
   const b=balances();
-  $('#s-acc').innerHTML=S.acc.length?`<ul class="rows">${accs(true).map(a=>`<li class="tap" data-acc="${h(a.id)}" tabindex="0" role="button"><div class="grow"><b>${h(a.name)}</b><span>${TYPE[a.type]||''}${acur(a)!=='TWD'?' · '+CUR[acur(a)][0]:''}${a.type==='card'?' · 起始未繳 '+h(fmtC(Math.abs(+a.init||0),acur(a))):' · 起始餘額 '+h(fmtC(a.init,acur(a)))}${a.last4?' · 末四碼 '+h(a.last4):''}</span></div>${a.hidden?'<span class="tag">停用</span>':''}${accAmt(a,b)}</li>`).join('')}</ul>`:`<p class="empty">還沒有帳戶。按「新增帳戶」開始。</p>`;
+  $('#s-acc').innerHTML=S.acc.length?`<ul class="rows">${accs(true).map(a=>`<li class="tap" data-acc="${h(a.id)}" tabindex="0" role="button"><div class="grow"><b>${h(a.name)}</b><span>${TYPE[a.type]||''}${acur(a)!=='TWD'?' · '+CUR[acur(a)][0]:''}${a.type==='card'?' · 起始未繳 '+h(fmtC(Math.abs(+a.init||0),acur(a))):' · 起始餘額 '+h(fmtC(a.init,acur(a)))}${a.last4?' · 末四碼 '+h(a.last4):''}${+a.close?` · 每月 ${+a.close} 日結帳`+(+a.payday?`、${+a.payday} 日繳款`:''):''}</span></div>${a.hidden?'<span class="tag">停用</span>':''}${accAmt(a,b)}</li>`).join('')}</ul>`:`<p class="empty">還沒有帳戶。按「新增帳戶」開始。</p>`;
   $('#s-fx').innerHTML=`<p class="small mute">${FX.d?`最後更新 ${h(ymdS(FX.d))}，每天第一次打開時自動更新。`:'尚未取得匯率（需要網路）。'}記帳時用當下匯率換成台幣並固定下來，可自行修改（例如照刷卡帳單）。</p>${FX.d?`<ul class="rows">${Object.keys(CUR).filter(c=>rate(c)&&c!=='TWD').map(c=>`<li><div class="grow"><b>${c}</b><span>${CUR[c][0]}</span></div><span class="amt num">1 ${c} = ${rate(c).toLocaleString('en-US',{maximumSignificantDigits:5})} 台幣</span></li>`).join('')}</ul>`:''}`;
   const row=(c,k)=>`<li class="tap" data-cat="${h(c.id)}" tabindex="0" role="button">${catIco(c.id)}<div class="grow"><b>${h(c.name)}</b></div>${c.big?'<span class="tag">不算日常</span>':''}${c.hidden?'<span class="tag">停用</span>':''}${k==='out'?`<span class="amt num">${+c.budget?money(c.budget)+' / 月':'<span class="mute">未設預算</span>'}</span>`:''}</li>`;
   const sec=(k,t)=>{const cs=cats(k,true),head=`<p class="kick" style="margin:14px 0 0">${t}${k==='out'?' · 預算合計 '+money(cs.filter(c=>!c.hidden).reduce((s,c)=>s+(+c.budget||0),0)):''}</p>`;
@@ -729,6 +845,7 @@ function txSheet(t,pre){
  <p class="hint" id="h-fx" hidden></p>
  <div class="row2"><label class="fld"><span id="l-acc">帳戶</span><select id="f-acc">${accOpts(acc0)}</select></label><label class="fld"><span>日期</span><input type="date" id="f-date" value="${h(t?.date||pre?.date||today())}"></label></div>
  <div class="minical" id="f-cal"></div>
+ ${t?'':`<label class="fld" id="w-inst" hidden><span>分期付款</span><select id="f-inst">${[1,3,6,12,18,24,30,36].map(n=>opt(String(n),n>1?n+' 期（每月記一筆）':'不分期','1')).join('')}</select></label><p class="hint" id="h-inst" hidden></p>`}
  <label class="fld" id="w-to"><span>轉入帳戶</span><select id="f-to">${accOpts(to0)}</select></label>
  <div id="f-cats" class="cats" role="radiogroup" aria-label="分類"></div>
  ${S.proj.length?`<label class="fld"><span>專案（可不選）</span><select id="f-proj">${projOpts(t?t.proj:pre?.proj)}</select></label>`:''}
@@ -760,6 +877,17 @@ function txSheet(t,pre){
    // 帳戶原本就是負數時不再每筆提醒；外幣帳戶用外幣算
    const out=A==='TWD'?amt:v,before=balances(t?.id)[acc]||0,after=before-out,key=acc+'|'+out;
    if(after<0&&before>=0&&warned!==key){warned=key;return{caution:`存下後「${src.name}」餘額會變成 ${fmtC(after,A)}。可能選錯帳戶，或漏記提款、儲值；確定沒錯就按「仍要儲存」。`}}
+  }
+  // 分期：拆成每月一筆，第一期含除不盡的零頭；照片只放第一期
+  const inst=$('#w-inst')&&!$('#w-inst').hidden?+$('#f-inst').value:1;
+  if(inst>1){
+   const per=Math.floor(amt/inst),first=Math.round((amt-per*(inst-1))*100)/100,g='i'+Date.now().toString(36),note=$('#f-note').value.trim(),pj=$('#f-proj')?$('#f-proj').value||null:null;
+   const row=(i,photos)=>put('tx',g+'-'+i,{kind,amt:i?per:first,acc,to:null,cat,date:dayIn(shiftM(date.slice(0,7),i),+date.slice(8)),note:(note?note+' ':'')+`（分期 ${i+1}/${inst}）`,photos,inv:i?null:inv||null,src:i?null:pre?.src||null,proj:pj,inst:{g,i:i+1,n:inst},ts:Date.now()});
+   const n=await ph.save(photos=>row(0,photos));if(typeof n==='string')return n;
+   for(let i=1;i<inst;i++)await row(i,[]);
+   if(pre?.src)await put('done',pre.src,{at:Date.now()});
+   ls('lastAcc',acc);toast(`已記下分期 ${inst} 期，每期 ${money(per)}${first!==per?`（第一期 ${money(first)}）`:''}`+phNote(n));
+   if(more)setTimeout(()=>txSheet(null,{kind,date,proj:pj}),0);return;
   }
   const n=await ph.save(photos=>put('tx',t?.id,{kind,amt,...fx,acc,to:kind==='xfer'?to:null,cat:kind==='xfer'?null:cat,date,note:$('#f-note').value.trim(),photos,inv:inv||null,src:t?.src||pre?.src||null,proj:$('#f-proj')?$('#f-proj').value||null:t?.proj||null,ts:t?.ts||Date.now()}));
   if(typeof n==='string')return n;
@@ -805,7 +933,11 @@ function txSheet(t,pre){
   const rv=num(ri.value),hf=$('#h-fx');hf.hidden=!(showR||showT);
   hf.textContent=showR?(rv>0?(v>0?`約合台幣 ${money(v*rv)}。`:'')+(t?.cur===c&&t.rate===rv?'用記帳當時的匯率。':FX.d?`預設 ${ymdS(FX.d)} 匯率，可改成刷卡帳單的實際匯率。`:''):'還沒抓到這個幣別的匯率，請自己填。')
    :showT?'轉入金額依今天匯率估算，請改成實際入帳的金額。':'';
+  // 分期只給新的一筆、信用卡、台幣支出
+  const wi=$('#w-inst');if(wi){wi.hidden=!(kind==='out'&&find('acc',$('#f-acc').value)?.type==='card'&&c==='TWD');const n=+$('#f-inst').value,hi=$('#h-inst');
+   hi.hidden=wi.hidden||n<2;if(!hi.hidden)hi.textContent=v>0?`每期 ${money(Math.floor(v/n))}${v%n?'（零頭加在第一期）':''}，從選的日期起每月同一天各記一筆，共 ${n} 筆。`:`從選的日期起每月同一天各記一筆，共 ${n} 筆。`}
  };
+ $('#f-inst')?.addEventListener('change',fxSync);
  $('#f-amt').addEventListener('input',fxSync);$('#f-cur').onchange=fxSync;$('#f-rate').addEventListener('input',fxSync);
  $('#f-acc').addEventListener('change',()=>{tEdited=false;fxSync()});$('#f-to').addEventListener('change',()=>{tEdited=false;fxSync()});
  $('#f-tamt').addEventListener('input',()=>{tEdited=true;fxSync()});
@@ -865,9 +997,64 @@ function projDetail(p){
  $('#s-save').hidden=true;$('#pd-edit').onclick=()=>projSheet(p);
  if(list.length)bindTxRows($('#pd-rows'));
 }
+/* 股票買賣：手續費預設 0.1425%（最低 20 元）、證交稅股票 0.3%／ETF（00 開頭）0.1%，都可以改成對帳單的數字 */
+function tradeSheet(r,pre){
+ if(!need())return;
+ const tw=accs().filter(a=>acur(a)==='TWD');if(!tw.length){toast('請先新增台幣帳戶（例：證券交割戶）');return}
+ let side=r?.side||pre?.side||'buy',edited={fee:!!r,tax:!!r};
+ const codes=[...new Set(S.trade.map(x=>x.code))];
+ const body=`<div class="seg" role="radiogroup" aria-label="買或賣">${[['buy','買進'],['sell','賣出']].map(([k,v])=>`<label><input type="radio" name="sd" value="${k}"${k===side?' checked':''}><span>${v}</span></label>`).join('')}</div>
+ <div class="row2"><label class="fld"><span>股票代號</span><input id="f-code" value="${h(r?.code||pre?.code||'')}" maxlength="8" autocomplete="off" autocapitalize="characters" list="f-codes" placeholder="例：0050"></label><label class="fld"><span>名稱</span><input id="f-sname" value="${h(r?.name||(pre?.code?stockName(pre.code):''))}" maxlength="20" autocomplete="off"></label></div>
+ <datalist id="f-codes">${codes.map(c=>`<option value="${h(c)}">${h(stockName(c))}</option>`).join('')}</datalist>
+ <div class="row2"><label class="fld"><span>股數</span><input id="f-qty" inputmode="numeric" value="${h(r?.qty||'')}" placeholder="1 張 = 1000"></label><label class="fld"><span>成交價</span><input id="f-price" inputmode="decimal" value="${h(r?.price||'')}" placeholder="0"></label></div>
+ <div class="row2"><label class="fld"><span>手續費</span><input id="f-fee" inputmode="decimal" value="${h(r?r.fee:'')}" placeholder="0"></label><label class="fld" id="w-tax"><span>證交稅</span><input id="f-tax" inputmode="decimal" value="${h(r?r.tax||0:'')}" placeholder="0"></label></div>
+ <p class="hint num" id="h-tr"></p>
+ <div class="row2"><label class="fld"><span id="l-tacc">扣款帳戶</span><select id="f-acc">${accChoices(r?.acc||ls('tradeAcc')||lastAcc())}</select></label><label class="fld"><span>成交日</span><input type="date" id="f-date" value="${h(r?.date||today())}"></label></div>
+ <div class="minical" id="f-cal"></div>
+ <label class="fld"><span>備註</span><input id="f-note" value="${h(r?.note||'')}" maxlength="80" autocomplete="off"></label>`;
+ const f=openSheet(r?'編輯買賣':'新增股票買賣',body,async()=>{
+  const code=$('#f-code').value.trim().toUpperCase();if(!/^[0-9A-Z]{4,8}$/.test(code))return ['請輸入股票代號（例：2330、0050）','#f-code'];
+  const qty=num($('#f-qty').value),price=num($('#f-price').value),fee=num($('#f-fee').value||0),tax=side==='sell'?num($('#f-tax').value||0):0;
+  if(!(qty>0)||qty%1)return ['股數請填正整數','#f-qty'];if(!(price>0))return ['請輸入成交價','#f-price'];
+  if(!(fee>=0))return ['手續費格式不正確','#f-fee'];if(!(tax>=0))return ['證交稅格式不正確','#f-tax'];
+  const date=$('#f-date').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return ['請選擇成交日','#f-date'];
+  if(side==='sell'){const keep=S.trade;S.trade=S.trade.filter(x=>x.id!==r?.id);const have=holdings(date).H[code]?.qty||0;S.trade=keep;if(qty>have)return [`成交日當時只有 ${have.toLocaleString('en-US')} 股，不能賣 ${qty.toLocaleString('en-US')} 股`,'#f-qty']}
+  const acc=$('#f-acc').value;
+  await put('trade',r?.id,{side,code,name:$('#f-sname').value.trim()||stockName(code)||code,qty,price,fee,tax,acc,date,note:$('#f-note').value.trim(),ts:r?.ts||Date.now()});
+  ls('tradeAcc',acc);toast(`已記下${side==='buy'?'買進':'賣出'} ${code} ${qty.toLocaleString('en-US')} 股`);if(!PX.p[code])pxUpdate(true);
+ },r?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
+ const calc=()=>{
+  side=f.querySelector('input[name=sd]:checked').value;const code=$('#f-code').value.trim().toUpperCase(),q=num($('#f-qty').value),p=num($('#f-price').value),g=q>0&&p>0?q*p:0;
+  $('#w-tax').hidden=side!=='sell';$('#l-tacc').textContent=side==='buy'?'扣款帳戶':'入帳帳戶';
+  if(!edited.fee)$('#f-fee').value=g?Math.max(20,Math.floor(g*0.001425)):'';
+  if(!edited.tax)$('#f-tax').value=g&&side==='sell'?Math.floor(g*(code.startsWith('00')?0.001:0.003)):'';
+  const fee=num($('#f-fee').value||0),tax=side==='sell'?num($('#f-tax').value||0):0;
+  $('#h-tr').textContent=g?(side==='buy'?`付出 = ${g.toLocaleString('en-US')} ＋ 手續費 ${fee} = ${money(g+fee)}`:`收到 = ${g.toLocaleString('en-US')} − 手續費 ${fee} − 證交稅 ${tax} = ${money(g-fee-tax)}`):'';
+ };
+ $('#f-code').addEventListener('input',()=>{const c=$('#f-code').value.trim().toUpperCase(),n=stockName(c);if(n)$('#f-sname').value=n;calc()});
+ for(const id of['f-qty','f-price'])$('#'+id).addEventListener('input',calc);
+ $('#f-fee').addEventListener('input',()=>{edited.fee=true;calc()});$('#f-tax').addEventListener('input',()=>{edited.tax=true;calc()});
+ for(const x of f.querySelectorAll('input[name=sd]'))x.onchange=calc;calc();
+ miniCal($('#f-cal'),$('#f-date'));
+ if(!PXALL)pxUpdate().then(()=>{const c=$('#f-code')?.value.trim().toUpperCase();if(c&&!$('#f-sname').value)$('#f-sname').value=stockName(c)});
+ if(r)$('#f-del').onclick=()=>{dlg.close();removeWithUndo('trade',r,'這筆買賣')};
+ else setTimeout(()=>$('#f-code')?.focus(),60);
+}
+// 持股明細：手動輸入目前股價、買進、賣出
+function holdSheet(code){
+ const x=holdings().H[code];if(!x)return;const px=priceOf(x),m=PXM()[code];
+ const body=`<p class="hint num" style="margin:0 0 10px">${x.qty.toLocaleString('en-US')} 股 · 成本 ${money(x.cost)} · 均價 ${(x.cost/x.qty).toFixed(2)} · 現價 ${px.v}（${px.src}${px.d?' '+h(ymdS(px.d)):''}）</p>
+ <label class="fld"><span>手動輸入目前股價（可不填）</span><input id="f-mpx" inputmode="decimal" value="${m?h(m[0]):''}" placeholder="${px.v||''}"></label>
+ <p class="hint">收盤價沒更新時可以自己填；之後有更新的收盤價會自動改用收盤價。清空就取消。</p>`;
+ openSheet(x.name+' '+code,body,async()=>{const v=$('#f-mpx').value.trim(),o=PXM();
+  if(v){const p=num(v);if(!(p>0))return ['股價格式不正確','#f-mpx'];o[code]=[p,today()]}else delete o[code];
+  ls('pxm',JSON.stringify(o));render();toast('股價已更新')},
+  `<button type="button" class="btn ghost" id="hs-buy">買進</button><button type="button" class="btn ghost" id="hs-sell">賣出</button>`);
+ $('#hs-buy').onclick=()=>tradeSheet(null,{side:'buy',code});$('#hs-sell').onclick=()=>tradeSheet(null,{side:'sell',code});
+}
 function accSheet(a){
  if(!need())return;
- const type=a?.type||'bank',used=!!a&&[...S.tx,...S.recur].some(t=>t.acc===a.id||t.to===a.id);
+ const type=a?.type||'bank',used=!!a&&[...S.tx,...S.recur,...S.trade].some(t=>t.acc===a.id||t.to===a.id);
  const body=`<label class="fld"><span>名稱</span><input id="f-name" value="${h(a?.name||'')}" maxlength="30" autocomplete="off"></label>
  <div class="row2"><label class="fld"><span>種類</span><select id="f-type">${Object.entries(TYPE).map(([k,v])=>opt(k,v,type)).join('')}</select></label>
  <label class="fld"><span>幣別</span><select id="f-cur"${used?' disabled':''}>${Object.entries(CUR).map(([k,v])=>opt(k,k+' '+v[0],acur(a))).join('')}</select></label></div>
@@ -876,6 +1063,8 @@ function accSheet(a){
  <p class="hint" id="h-init"></p>
  <label class="fld" id="w-l4"><span>卡號末四碼（可不填）</span><input id="f-l4" inputmode="numeric" maxlength="4" value="${h(a?.last4||'')}" placeholder="1234"></label>
  <p class="hint" id="h-l4">刷卡通知裡的末四碼跟這裡一樣時，會自動選這張卡。</p>
+ <div class="row2" id="w-bill"><label class="fld"><span>結帳日（每月幾號）</span><input id="f-close" inputmode="numeric" maxlength="2" value="${+a?.close||''}" placeholder="例：5"></label><label class="fld"><span>繳款日（每月幾號）</span><input id="f-pay" inputmode="numeric" maxlength="2" value="${+a?.payday||''}" placeholder="例：20"></label></div>
+ <p class="hint" id="h-bill">填了會在總覽顯示本期應繳金額與繳款日；繳卡費請用「轉帳」從銀行轉到這張卡。</p>
  ${a?`<label class="chk"><input type="checkbox" id="f-hide"${a.hidden?' checked':''}><span>停用（記帳時不顯示，舊紀錄保留）</span></label>`:''}`;
  const f=openSheet(a?'編輯帳戶':'新增帳戶',body,async()=>{
   const name=$('#f-name').value.trim();if(!name)return '請輸入名稱';
@@ -883,11 +1072,14 @@ function accSheet(a){
   if(ty==='card')init=-Math.abs(init);
   const last4=ty==='card'?$('#f-l4').value.trim():'';if(last4&&!/^\d{4}$/.test(last4))return ['末四碼請填 4 個數字','#f-l4'];
   const cur=used?acur(a):$('#f-cur').value;
-  await put('acc',a?.id,{name,type:ty,init,last4:last4||null,cur:cur==='TWD'?null:cur,o:a?.o??Date.now(),hidden:!!$('#f-hide')?.checked});toast('帳戶已儲存');
+  const dd=s=>{const v=$(s).value.trim();return v===''?0:/^\d{1,2}$/.test(v)&&+v>=1&&+v<=31?+v:NaN};
+  const close=ty==='card'?dd('#f-close'):0,payday=ty==='card'?dd('#f-pay'):0;
+  if(isNaN(close))return ['結帳日請填 1～31','#f-close'];if(isNaN(payday))return ['繳款日請填 1～31','#f-pay'];
+  await put('acc',a?.id,{name,type:ty,init,last4:last4||null,close:close||null,payday:payday||null,cur:cur==='TWD'?null:cur,o:a?.o??Date.now(),hidden:!!$('#f-hide')?.checked});toast('帳戶已儲存');
  },a?'<button type="button" class="btn ghost danger" id="f-del">刪除</button>':'');
- const sync=()=>{const c=$('#f-type').value==='card';$('#w-l4').hidden=$('#h-l4').hidden=!c;$('#l-init').textContent=c?'起始未繳卡費':'起始餘額';$('#h-init').textContent=c?'開始記帳那天這張卡已刷但還沒繳的金額，沒有就填 0。':'開始記帳那天這個帳戶裡的錢。'};
+ const sync=()=>{const c=$('#f-type').value==='card';$('#w-l4').hidden=$('#h-l4').hidden=$('#w-bill').hidden=$('#h-bill').hidden=!c;$('#l-init').textContent=c?'起始未繳卡費':'起始餘額';$('#h-init').textContent=c?'開始記帳那天這張卡已刷但還沒繳的金額，沒有就填 0。':'開始記帳那天這個帳戶裡的錢。'};
  $('#f-type').onchange=sync;sync();
- if(a)$('#f-del').onclick=()=>{if(S.tx.some(t=>t.acc===a.id||t.to===a.id)){$('#serr').textContent='已有紀錄使用這個帳戶，不能刪除；可改勾「停用」。';return}dlg.close();removeWithUndo('acc',a,'帳戶')};
+ if(a)$('#f-del').onclick=()=>{if([...S.tx,...S.trade].some(t=>t.acc===a.id||t.to===a.id)){$('#serr').textContent='已有紀錄使用這個帳戶，不能刪除；可改勾「停用」。';return}dlg.close();removeWithUndo('acc',a,'帳戶')};
 }
 
 function catSheet(c){
@@ -1295,6 +1487,138 @@ function xlsxSheet(){
   toast(`已下載 ${txs.length} 筆`)});
  $('#s-save').textContent='下載';
 }
+/* 年度報稅整理表：收入、可能跟報稅有關的支出、全部支出（各月）、股票已實現損益、年底資產。只整理數字，不判斷能否扣除 */
+const TAXKW=/醫|藥|看診|保險|房租|租金|捐|奉獻|學費|教育|補習|托育|幼兒|長照|稅/;
+function taxXlsx(y){
+ const B=v=>({v,s:1}),N=v=>({v:Math.round((+v||0)*100)/100,s:2}),T=v=>({v:Math.round(+v||0),s:4});
+ const txs=S.tx.filter(t=>t.date?.startsWith(y)&&!t.debt&&(t.kind==='in'||t.kind==='out'));
+ const MS=Array.from({length:12},(_,i)=>(i+1)+'月');
+ // 依分類 × 月份加總
+ const grid=(kind,pick)=>{const m={};for(const t of txs){if(t.kind!==kind||!pick(find('cat',t.cat)))continue;const r=m[t.cat]||(m[t.cat]=Array(12).fill(0));r[+t.date.slice(5,7)-1]+=+t.amt||0}
+  return Object.entries(m).map(([id,r])=>({id,r,c:find('cat',id),sum:r.reduce((s,v)=>s+v,0)})).sort((a,b)=>(a.c?.grp||'').localeCompare(b.c?.grp||'','zh-Hant')||b.sum-a.sum)};
+ const sheet=(rows,withGrp)=>{const out=[[...(withGrp?['總類']:[]),'分類',...MS,'合計'].map(B)];const tot=Array(12).fill(0);
+  for(const x of rows){out.push([...(withGrp?[x.c?.grp||'']:[]),catName(x.id),...x.r.map(N),T(x.sum)]);x.r.forEach((v,i)=>tot[i]+=v)}
+  out.push([...(withGrp?['']:[]),B('合計'),...tot.map(T),T(tot.reduce((s,v)=>s+v,0))]);return out};
+ const W=g=>[...(g?[10]:[]),16,...Array(12).fill(9),11];
+ const rel=c=>c&&(c.grp==='醫療保險'||TAXKW.test(c.name));
+ const relRows=sheet(grid('out',rel),true);relRows.push([],['註：依分類名稱挑出可能跟報稅有關的支出（醫療、保險、房租、捐贈、學費等），只整理數字；能不能列舉扣除、扣除上限，請依財政部規定與收據為準。']);
+ const{sells}=holdings();const ss=sells.filter(s=>s.date?.startsWith(y));
+ const st=[['成交日','代號','名稱','股數','成交價','賣出金額','手續費','證交稅','成本','已實現損益'].map(B)];
+ for(const s of ss)st.push([ymdS(s.date),s.code,s.name,N(s.qty),N(s.price),T(s.qty*s.price),T(s.fee),T(s.tax),T(s.costOut),T(s.real)]);
+ st.push([B('合計'),'','','','','','','','',T(ss.reduce((a,s)=>a+s.real,0))],[],['註：成本用平均成本法（含買進手續費）；股利請看「收入」工作表。']);
+ const end=y+'-12-31',b=balances(null,end),as=[['項目','種類','幣別','年底餘額','約合台幣'].map(B)];
+ for(const a of accs(true)){const c=acur(a),v=b[a.id]||0;as.push([a.name,TYPE[a.type]||'',c,N(v),T(v*rate(c))])}
+ for(const x of Object.values(holdings(end).H))if(x.qty>0)as.push([`${x.name} ${x.code}（${x.qty} 股）`,'股票（成本）','TWD',T(x.cost),T(x.cost)]);
+ as.push([],['註：外幣依今天匯率換算；股票以成本計。']);
+ return buildXlsx([['收入',sheet(grid('in',()=>true),false),W(0)],['可能相關支出',relRows,W(1)],['全部支出',sheet(grid('out',()=>true),true),W(1)],['股票已實現損益',st,[11,8,14,9,9,12,9,9,12,12]],['年底資產',as,[18,12,7,14,14]]]);
+}
+function taxSheet(){
+ const ys=[...new Set([...S.tx,...S.trade].map(t=>t.date?.slice(0,4)).filter(Boolean))].sort().reverse();
+ if(!ys.length)return toast('還沒有紀錄可以整理');
+ openSheet('年度報稅整理表',`<p class="hint" style="margin:0 0 12px">下載 Excel，含「收入」「可能相關支出」「全部支出」（各月）、「股票已實現損益」「年底資產」五張工作表。只整理數字，能不能扣除請依財政部規定。</p>
+  <label class="fld"><span>年度</span><select id="f-ty">${ys.map(y=>opt(y,y+' 年',String(RP.year))).join('')}</select></label>`,()=>{
+  const y=$('#f-ty').value,u=URL.createObjectURL(taxXlsx(y)),a=document.createElement('a');
+  a.href=u;a.download=`記帳_報稅整理_${y}.xlsx`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast(`已下載 ${y} 年整理表`)});
+ $('#s-save').textContent='下載';
+}
+/* ---------- 從其他記帳 App 匯入 CSV（MOZE、CWMoney 等）：自動對應欄位，可手動調整；同一檔案重複匯入會略過 ---------- */
+async function readText(file){const buf=await file.arrayBuffer();try{return new TextDecoder('utf-8',{fatal:true}).decode(buf).replace(/^\uFEFF/,'')}catch(e){return new TextDecoder('big5').decode(buf)}}
+function parseCSV(text){
+ const d=(text.split('\n')[0].match(/\t/g)||[]).length>(text.split('\n')[0].match(/,/g)||[]).length?'\t':',';
+ const rows=[];let r=[],f='',q=false;
+ for(let i=0;i<text.length;i++){const c=text[i];
+  if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"'&&f==='')q=true;else if(c===d){r.push(f);f=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;r.push(f);rows.push(r);r=[];f=''}else f+=c}
+ if(f||r.length){r.push(f);rows.push(r)}
+ return rows.filter(x=>x.some(v=>v.trim()));
+}
+const IMPF=[['date','日期',['日期','Date','消費日期','交易日期']],['amt','金額',['金額','Amount','交易金額']],['type','記錄類型',['記錄類型','收支','類型','收/支','Type','收支類型']],['acc','帳戶',['帳戶','Account','付款方式','帳戶名稱']],['main','主類別',['主類別','類別','分類','大分類','Category','主分類']],['sub','子類別',['子類別','小分類','子分類','Subcategory','次分類']],['note','描述',['描述','備註','說明','Note','Memo']],['name','名稱',['名稱','品名','項目名稱','項目']],['proj','專案',['專案','Project']],['cur','幣別',['幣種','幣別','Currency']],['time','時間',['時間','Time']]];
+const impDate=s=>{s=String(s||'').trim();let m=s.match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})/);if(m)return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);m=s.match(/^(\d{2,3})\D(\d{1,2})\D(\d{1,2})/);if(m)return(+m[1]+1911)+'-'+pad(m[2])+'-'+pad(m[3]);m=s.match(/^(\d{4})(\d{2})(\d{2})$/);return m?m[1]+'-'+m[2]+'-'+m[3]:''};
+const fnv=s=>{let x=0x811c9dc5;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619)>>>0}return x.toString(36)};
+const accGuess=n=>/pay|悠遊|一卡通|街口|全支付|icash/i.test(n)?'ewallet':/卡|card|visa|master|jcb/i.test(n)?'card':/現金|錢包|cash/i.test(n)?'cash':'bank';
+// 把 CSV 轉成匯入計畫：要新建的帳戶／分類／專案、要寫入的紀錄、略過的原因
+function impPlan(rows,map,defAcc,skipSame){
+ const hd=rows[0],body=rows.slice(1),col=k=>map[k]>=0?map[k]:-1,get=(r,k)=>col(k)>=0?String(r[col(k)]??'').trim():'';
+ const newAcc=new Map(),newCat=new Map(),newProj=new Map(),skip={},out=[],seen={},pend={out:[],in:[]};
+ const sk=why=>{skip[why]=(skip[why]||0)+1};
+ const accId=(n,cur)=>{if(!n)return defAcc;const a=S.acc.find(x=>x.name===n);if(a)return a.id;if(!newAcc.has(n))newAcc.set(n,{id:'imp-a-'+fnv(n),name:n,type:accGuess(n),cur:cur&&cur!=='TWD'&&CUR[cur]?cur:null});return newAcc.get(n).id};
+ const accCur=id=>acur(find('acc',id)||[...newAcc.values()].find(a=>a.id===id));
+ const catId=(kind,main,sub)=>{const n=sub||main||(kind==='in'?'其他收入':'其他');const c=S.cat.find(x=>x.kind===kind&&x.name===n);if(c)return c.id;const k=kind+'|'+n;
+  if(!newCat.has(k)){const g=kind==='out'?(GRP.find(x=>x[0]===main)||GRP.find(x=>x[3].includes(n)))?.[0]||'':'';newCat.set(k,{id:'imp-c-'+fnv(k),name:n,kind,grp:g})}return newCat.get(k).id};
+ const projId=n=>{if(!n)return null;const p=S.proj.find(x=>x.name===n);if(p)return p.id;if(!newProj.has(n))newProj.set(n,{id:'imp-p-'+fnv(n),name:n});return newProj.get(n).id};
+ // 外幣：帳戶是外幣就用外幣記；台幣帳戶的外幣消費用今天匯率換成台幣
+ const money1=(acc,cur,v)=>{const A=accCur(acc);cur=CUR[cur]?cur:A;if(cur==='TWD')return{amt:v};const r=rate(cur);if(A!==cur&&A!=='TWD')return null;if(A===cur&&!r)return{amt:0,cur,famt:v,rate:null};if(!r)return null;return{amt:Math.round(v*r*100)/100,cur,famt:v,rate:r}};
+ for(const r of body){
+  const line=r.join('\u0001');seen[line]=(seen[line]||0)+1;const id='imp-'+fnv(line+'#'+seen[line]);
+  const date=impDate(get(r,'date'));if(!date){sk('日期看不懂');continue}
+  const raw=num(get(r,'amt'));if(!isFinite(raw)||raw===0){sk('沒有金額');continue}
+  const ty=get(r,'type'),sub=get(r,'sub'),main=get(r,'main');
+  let kind=/收入/.test(ty)?'in':/支出/.test(ty)?'out':/轉帳|轉出|轉入/.test(ty)?'xfer':/應收|應付|借|代付|還款|收款|付款|代墊/.test(ty)?'skip':/餘額|調整|初始/.test(ty)?'adj':ty?'?':raw<0?'out':'in';
+  if(kind==='skip'){sk('應收付、借貸（請在應收付頁另外記）');continue}if(kind==='adj'){sk('餘額調整');continue}if(kind==='?'){sk('看不懂的記錄類型');continue}
+  if(S.tx.some(t=>t.id===id)){sk('先前已匯入');continue}
+  const cur=get(r,'cur').toUpperCase(),acc=accId(get(r,'acc'),cur);if(!acc){sk('沒有帳戶');continue}
+  const note=[get(r,'name'),get(r,'note')].filter(Boolean).join(' '),time=get(r,'time'),v=Math.abs(raw);
+  if(kind==='xfer'){
+   const side=/轉入/.test(sub+ty)?'in':/轉出/.test(sub+ty)?'out':raw<0?'out':'in',me={id,date,time,acc,v,cur,note};
+   const other=side==='out'?'in':'out',i=pend[other].findIndex(x=>x.date===date&&(!x.time||!time||x.time===time));
+   if(i<0){pend[side].push(me);continue}
+   const o=pend[other].splice(i,1)[0],A=side==='out'?me:o,Bx=side==='out'?o:me,ca=accCur(A.acc),cb=accCur(Bx.acc);
+   let t={kind:'xfer',acc:A.acc,to:Bx.acc,amt:A.v,cur:null,famt:null,rate:null,tamt:null};
+   if(ca!=='TWD'&&cb==='TWD')t={...t,cur:ca,famt:A.v,amt:Bx.v,rate:+(Bx.v/A.v).toPrecision(6)};
+   else if(ca!=='TWD'){const rr=rate(ca);t={...t,cur:ca,famt:A.v,tamt:Bx.v,rate:rr||null,amt:Math.round(A.v*(rr||0)*100)/100}}
+   else if(cb!=='TWD')t.tamt=Bx.v;
+   out.push({id:A.id,d:{...t,date,note:A.note||Bx.note,photos:[],proj:projId(get(r,'proj')),ts:Date.now()},show:['轉帳',accName2(A.acc)+' → '+accName2(Bx.acc),A.v,ca]});continue}
+  const m=money1(acc,cur,v);if(!m){sk('外幣沒有匯率或幣別跟帳戶不同');continue}
+  if(skipSame&&S.tx.some(t=>t.date===date&&t.kind===kind&&t.acc===acc&&Math.abs((+t.amt||0)-m.amt)<0.01)){sk('跟現有紀錄同日、同金額、同帳戶');continue}
+  out.push({id,d:{kind,acc,to:null,cat:catId(kind,main,sub),date,note,photos:[],proj:projId(get(r,'proj')),...m,ts:Date.now()},show:[KIND[kind],(sub||main||'')+' · '+accName2(acc),v,m.cur||'TWD']});
+ }
+ const lone=pend.out.length+pend.in.length;if(lone)skip['轉帳找不到另一邊']=lone;
+ function accName2(id){return find('acc',id)?.name||[...newAcc.values()].find(a=>a.id===id)?.name||''}
+ return{out,skip,newAcc:[...newAcc.values()],newCat:[...newCat.values()],newProj:[...newProj.values()],hd};
+}
+// 大量寫入：直接寫進資料再一次通知畫面，避免每筆重畫
+function bulkPut(k,items){if(!items.length)return;const c=NAMES[k],L=DB.data[c]||(DB.data[c]={}),now=Date.now();for(const[id,d]of items){L[id]={...clone(d),_u:now};delete DB.del[c+'/'+id]}changed(c)}
+function csvImportSheet(){
+ if(!need())return;let rows=null,plan=null;
+ const body=`<p class="hint" style="margin:0 0 10px">支援 MOZE、CWMoney 等 App 匯出的 CSV。選檔後確認欄位對應與預覽再匯入；同一個檔案重複匯入會自動略過已匯入的紀錄。應收付、借貸、餘額調整不會匯入。</p>
+ <label class="btn ghost addph">選擇 CSV 檔<input type="file" id="f-csv" accept=".csv,text/csv,.txt,text/plain"></label> <span id="f-cname" class="small mute"></span>
+ <div id="f-map" style="margin-top:12px"></div><div id="f-prev"></div>`;
+ const f=openSheet('從其他 App 匯入',body,async()=>{
+  if(!plan)return '請先選擇 CSV 檔';if(!plan.out.length)return '沒有可以匯入的紀錄';
+  const o=Date.now();
+  bulkPut('acc',plan.newAcc.map((a,i)=>[a.id,{name:a.name,type:a.type,init:0,last4:null,cur:a.cur,o:o+i,hidden:false}]));
+  bulkPut('cat',plan.newCat.map((c,i)=>[c.id,{name:c.name,kind:c.kind,grp:c.grp,budget:0,big:false,o:o+i,hidden:false}]));
+  bulkPut('proj',plan.newProj.map((p,i)=>[p.id,{name:p.name,kind:'month',from:null,to:null,budget:0,closed:false,o:o+i}]));
+  bulkPut('tx',plan.out.map(x=>[x.id,x.d]));
+  toast(`已匯入 ${plan.out.length} 筆`+(plan.newAcc.length?`，新增 ${plan.newAcc.length} 個帳戶（起始餘額 0，請到設定調整）`:''));
+ });
+ $('#s-save').textContent='匯入';
+ const draw=()=>{
+  if(!rows)return;const hd=rows[0],map={};
+  for(const[k]of IMPF){const s=$('#m-'+k);map[k]=s?+s.value:-1}
+  plan=impPlan(rows,map,$('#f-defacc')?.value||'',$('#f-same')?.checked);
+  const sk=Object.entries(plan.skip);
+  $('#f-prev').innerHTML=`<p class="num" style="margin:12px 0 6px"><b>可匯入 ${plan.out.length} 筆</b>${sk.length?`，略過 ${sk.reduce((s,[,n])=>s+n,0)} 筆`:''}</p>
+   ${sk.length?`<ul class="small mute" style="margin:0 0 8px;padding-left:18px">${sk.map(([w,n])=>`<li>${h(w)}：${n} 筆</li>`).join('')}</ul>`:''}
+   ${plan.newAcc.length?`<p class="small">新增帳戶：${plan.newAcc.map(a=>h(a.name)+'（'+TYPE[a.type]+(a.cur?'、'+a.cur:'')+'）').join('、')}</p>`:''}
+   ${plan.newCat.length?`<p class="small">新增分類：${plan.newCat.map(c=>h(c.name)).join('、')}</p>`:''}
+   ${plan.newProj.length?`<p class="small">新增專案：${plan.newProj.map(p=>h(p.name)).join('、')}</p>`:''}
+   ${plan.out.length?`<ul class="rows">${plan.out.slice(0,8).map(x=>`<li><div class="grow"><b>${h(x.show[0])} · ${h(x.show[1])}</b><span>${h(dLabel(x.d.date))}${x.d.note?' · '+h(x.d.note):''}</span></div><span class="amt num">${h(fmtC(x.show[2],x.show[3]))}</span></li>`).join('')}</ul>${plan.out.length>8?`<p class="small mute">…其餘 ${plan.out.length-8} 筆</p>`:''}`:''}`;
+  $('#s-save').textContent=plan.out.length?`匯入 ${plan.out.length} 筆`:'匯入';
+ };
+ $('#f-csv').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;$('#f-cname').textContent=file.name;
+  rows=parseCSV(await readText(file));if(rows.length<2){$('#f-map').innerHTML='<p class="err">檔案裡沒有資料。</p>';rows=null;return}
+  const hd=rows[0].map(x=>x.trim()),pick=names=>{let i=hd.findIndex(x=>names.includes(x));if(i<0)i=hd.findIndex(x=>names.some(n=>x.includes(n)));return i};
+  const used=new Set(),auto={};for(const[k,,names]of IMPF){const i=pick(names);if(i>=0&&!used.has(i)){auto[k]=i;used.add(i)}else auto[k]=-1}
+  const sel=(k,lb)=>`<label class="fld"><span>${lb}${k==='date'||k==='amt'?'（必要）':''}</span><select id="m-${k}"><option value="-1">（沒有）</option>${hd.map((x,i)=>`<option value="${i}"${i===auto[k]?' selected':''}>${h(x||'第 '+(i+1)+' 欄')}</option>`).join('')}</select></label>`;
+  $('#f-map').innerHTML=`<p class="cgh" style="margin:0 0 6px">欄位對應（已自動判斷，可修改）</p><div class="row2">${IMPF.map(([k,lb])=>sel(k,lb)).join('')}</div>
+   <label class="fld"><span>沒有帳戶欄時記到</span><select id="f-defacc">${accChoices(lastAcc())}</select></label>
+   <label class="chk"><input type="checkbox" id="f-same" checked><span>略過跟現有紀錄同日、同金額、同帳戶的（可能已經記過）</span></label>`;
+  for(const s of $('#f-map').querySelectorAll('select,input'))s.onchange=draw;draw();
+ };
+}
 async function copyBackup(){
  const t=$('#s-out');t.value=backupJSON();t.hidden=false;
  try{await navigator.clipboard.writeText(t.value);toast('已複製，可貼到記事本存成 .json 檔')}catch(e){t.select();toast('請全選下方文字後複製')}
@@ -1307,7 +1631,7 @@ function checkImport(){
  const total=parts.reduce((s,[,a])=>s+a.length,0);
  if(!total){m.textContent='備份裡沒有資料。';return}
  pending=parts;$('#s-go').hidden=false;
- m.textContent=`備份日期 ${o.at||'不明'}：帳戶 ${parts[0][1].length}、分類 ${parts[1][1].length}、紀錄 ${parts[2][1].length}、目標 ${parts[3][1].length}、存入紀錄 ${parts[4][1].length}、應收應付 ${parts[5][1].length}、自動扣繳 ${parts[6][1].length}、已處理刷卡通知 ${parts[7][1].length}、專案 ${parts[8][1].length} 筆。按「確認還原」寫入。`;
+ m.textContent=`備份日期 ${o.at||'不明'}：帳戶 ${parts[0][1].length}、分類 ${parts[1][1].length}、紀錄 ${parts[2][1].length}、目標 ${parts[3][1].length}、存入紀錄 ${parts[4][1].length}、應收應付 ${parts[5][1].length}、自動扣繳 ${parts[6][1].length}、已處理刷卡通知 ${parts[7][1].length}、專案 ${parts[8][1].length}、股票買賣 ${parts[9][1].length} 筆。按「確認還原」寫入。`;
 }
 async function runImport(){
  if(!need()||!pending)return;const m=$('#s-msg'),go=$('#s-go');go.disabled=true;
@@ -1450,7 +1774,7 @@ async function syncNow(){
 }
 function syncFail(e){
  if(e.code==='auth'){setSync(G.autoOff?'需要重新登入（點這裡）':'登入已過期，點畫面任一處續登');if(!G.warned++&&G.autoOff)toast('Google 登入已過期，記的帳會先存在這台裝置','重新登入',relogin)}
- else setSync('無法連上雲端硬碟（點這裡重試）');
+ else setSync(navigator.onLine?'無法連上雲端硬碟（點這裡重試）':'離線中，記的帳先存在這台裝置');
 }
 async function relogin(){if(G.renewing)return;G.renewing=true;try{await getToken(true);G.autoOff=false;db?syncNow():start()}catch(e){toast('登入沒有完成：'+(e.message||e.code))}finally{G.renewing=false}}
 // 登入憑證 1 小時就過期：過期後使用者下一次點畫面時自動續登（Google 登入視窗必須由點擊觸發）
@@ -1507,12 +1831,22 @@ function showLogin(msg){
 }
 // 匯率：打開或切回畫面時，當天還沒抓過就抓
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')fxUpdate()});
+// 離線：網頁存在手機裡（sw.js），沒網路照樣打開、記帳先存在這台裝置，連上網路後自動同步
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Google 登入元件：離線打開時載不到，連上網路再補載
+function initGsi(){if(G.client||!window.google?.accounts?.oauth2)return !!G.client;G.client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{}});return true}
+addEventListener('online',()=>{
+ if(!initGsi()&&!document.querySelector('script[data-gsi]')){const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.dataset.gsi=1;s.onload=()=>{initGsi();if(db)syncNow()};document.head.append(s)}
+ if(db)syncNow();fxUpdate();
+});
+addEventListener('offline',()=>{if(db)setSync('離線中，記的帳先存在這台裝置')});
 async function boot(){
  render();fxUpdate();
  if(!CLIENT_ID){setSync('未設定');main.innerHTML='<div class="wrap loading">尚未設定 Google 用戶端 ID：請在 index.html 的 CLIENT_ID 填入（見「Google設定步驟.md」）。</div>';return}
- for(let i=0;i<100&&!window.google?.accounts?.oauth2;i++)await new Promise(r=>setTimeout(r,100));
- if(!window.google?.accounts?.oauth2){setSync('未連線');main.innerHTML='<div class="wrap loading">無法載入 Google 登入元件，請確認網路後重新整理。</div>';return}
- G.client=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{}});
+ for(let i=0;i<100&&!window.google?.accounts?.oauth2;i++){if(!navigator.onLine&&ls('cache'))break;await new Promise(r=>setTimeout(r,100))}
+ if(!initGsi()){
+  if(ls('cache')){start();setSync('離線中，記的帳先存在這台裝置');return}
+  setSync('未連線');main.innerHTML='<div class="wrap loading">無法載入 Google 登入元件，請確認網路後重新整理。</div>';return}
  // 登入憑證只有 1 小時：過期但手機上有存過資料就先顯示，狀態列點一下再登入同步
  if(G.token&&Date.now()<G.exp-60000||ls('cache'))start();else{setSync('未登入');showLogin()}
 }
