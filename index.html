@@ -1446,9 +1446,11 @@ function cardCat(x){
 }
 /* 刷卡通知自動記帳：對到台幣帳戶的支出直接記入並標 auto（首頁請使用者確認）；退款、對不到卡的留在「待確認刷卡」。
    同一張卡、同一天、同金額已有支出（例：Apple Pay 和銀行簡訊各來一次）就略過。固定 id：兩台裝置同時打開也只會有一筆 */
+// 自動扣繳已經會記入：同金額、扣款日前後 3 天內的刷卡通知視為同一筆
+const recCovers=x=>{const t=Date.parse(x.date);return S.recur.some(r=>!r.paused&&r.kind==='out'&&+r.amt===+x.amt&&[-1,0,1].some(k=>{const m=shiftM(x.date.slice(0,7),k);return recDue(r,m)&&recDays(r).some(d=>Math.abs(Date.parse(recDate(m,d))-t)<=3*864e5)}))};
 let acBusy=false;
 async function autoCard(){
- if(acBusy||!db||BOOK||!fresh.tx||!fresh.acc||!fresh.cat||!fresh.done)return;
+ if(acBusy||!db||BOOK||!fresh.tx||!fresh.acc||!fresh.cat||!fresh.done||!fresh.recur)return;
  const pend=pendingInbox().filter(x=>!x.refund);if(!pend.length)return;
  acBusy=true;let n=0,d=0;
  try{
@@ -1456,12 +1458,12 @@ async function autoCard(){
   for(const x of pend.reverse()){
    const a=cardAcc(x);if(!a||acur(a)!=='TWD')continue;
    const k=key(a.id,x.date,x.amt);
-   if(seen.has(k)){await put('done',x.id,{at:Date.now(),dup:true});d++;continue}
+   if(seen.has(k)||recCovers(x)){await put('done',x.id,{at:Date.now(),dup:true});d++;continue}
    const c=cardCat(x);if(!c)continue;
    await put('tx','c-'+x.id,{kind:'out',amt:+x.amt,acc:a.id,to:null,cat:c.id,date:x.date,note:x.merchant||'',photos:[],inv:null,src:x.id,auto:true,ts:Date.now()});
    seen.add(k);n++}
  }catch(e){toast('刷卡自動記帳失敗：'+errMsg(e))}finally{acBusy=false}
- if(n||d)toast([n&&`已自動記入 ${n} 筆刷卡，請到首頁確認`,d&&`略過 ${d} 筆重複通知`].filter(Boolean).join('，'));
+ if(n||d)toast([n&&`已自動記入 ${n} 筆刷卡，請到首頁確認`,d&&`略過 ${d} 筆重複或自動扣繳的通知`].filter(Boolean).join('，'));
 }
 
 function debtSheet(d,dir0){
