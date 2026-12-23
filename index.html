@@ -602,7 +602,7 @@ const sortTx=a=>[...a].sort((x,y)=>(y.date||'').localeCompare(x.date||'')||(y.ts
 
 const VIEWS={
 home:{
- shell:()=>`<div class="hero band"><div class="wrap"><div id="h-hero"></div></div></div><div class="band"><div class="wrap grid two"><div class="grid"><section id="h-inbox" hidden></section><section id="h-recent"></section></div><div class="grid"><section id="h-worth"></section><section id="h-win" hidden></section><section id="h-auto"></section><section id="h-bud"></section><section id="h-ybud" hidden></section></div></div></div>`,
+ shell:()=>`<div class="hero band"><div class="wrap"><div id="h-hero"></div></div></div><div class="band"><div class="wrap grid two"><div class="grid"><section id="h-chk" hidden></section><section id="h-inbox" hidden></section><section id="h-recent"></section></div><div class="grid"><section id="h-worth"></section><section id="h-win" hidden></section><section id="h-auto"></section><section id="h-bud"></section><section id="h-ybud" hidden></section></div></div></div>`,
  bind(){bindTxRows($('#h-recent'));
   $('#h-bud').onclick=e=>{if(e.target.closest('[data-bmove]'))bmoveSheet()};
   $('#h-win').onclick=e=>{if(e.target.closest('[data-win]'))winSheet()};
@@ -610,6 +610,9 @@ home:{
    if(b.dataset.rec!=null)return recSheet(find('recur',b.dataset.rec));if(b.dataset.addrec!=null)return recSheet();
    location.hash='setup';setTimeout(()=>$('#autopay')?.scrollIntoView({block:'start'}),60)};
   $('#h-auto').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-rec]')){e.preventDefault();e.target.click()}};
+  $('#h-chk').onclick=async e=>{if(e.target.closest('[data-ckall]')){try{for(const t of S.tx.filter(t=>t.auto))await db.collection(NAMES.tx).doc(t.id).update({auto:false});toast('已確認')}catch(er){toast(errMsg(er))}return}
+   const li=e.target.closest('[data-tx]'),t=li&&find('tx',li.dataset.tx);if(t)openTx(t)};
+  $('#h-chk').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-tx]')){e.preventDefault();e.target.click()}};
   const ib=$('#h-inbox');ib.onclick=e=>{const li=e.target.closest('[data-ib]');if(li)confirmInbox(li.dataset.ib)};
   ib.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-ib]')){e.preventDefault();confirmInbox(e.target.dataset.ib)}}},
  fill(){
@@ -626,6 +629,8 @@ home:{
   $('#h-hero').innerHTML=`<div class="kick">${h(mLabel(m))}</div><h2 class="num">${h(head)}</h2>
    <div class="figs"><div><span>收入</span><b class="in">${money(st.inc)}</b></div><div><span>支出</span><b class="out">${money(st.out)}</b></div>${bud?`<div><span>結餘</span><b>${money(bal)}</b></div>`:`<div><span>儲蓄率</span><b>${st.inc>0?Math.round(bal/st.inc*100)+'%':'—'}</b></div>`}</div>${budHtml}
    ${steps.some(x=>!x[0])?`<div class="note start"><b>開始使用（${steps.filter(x=>x[0]).length} / ${steps.length}）</b><ol>${steps.map(([d,t])=>`<li${d?' class="done"':''}>${t}${d?'<span class="sr">（已完成）</span>':''}</li>`).join('')}</ol></div>`:''}`;
+  const ck=sortTx(S.tx.filter(t=>t.auto)),hc=$('#h-chk');hc.hidden=!ck.length;
+  if(ck.length)hc.innerHTML=`<h3>自動記帳，請確認 <small>${ck.length} 筆 <button type="button" class="btn ghost sm" data-ckall>都正確</button></small></h3><p class="small mute" style="margin:0 0 4px">刷卡通知自動記入的。分類或金額不對就點進去改，改完按儲存；都對就按「都正確」。</p><ul class="rows">${ck.map(txRow).join('')}</ul>`;
   const pend=pendingInbox(),ib=$('#h-inbox');ib.hidden=!pend.length;
   if(pend.length)ib.innerHTML=`<h3>待確認刷卡 <small>${pend.length} 筆</small></h3><p class="small mute" style="margin:0 0 4px">來自刷卡通知，點一下選分類後記入，或略過。</p><ul class="rows">${pend.slice(0,10).map(x=>`<li class="tap" data-ib="${h(x.id)}" tabindex="0" role="button">${xIco('card')}<div class="grow"><b>${h(x.merchant||'（未列店家）')}${x.refund?' <small class="tag">退款</small>':''}</b><span>${h(dLabel(x.date))}${x.card?' · 卡號末四碼 '+h(x.card):''}${x.src?' · '+h(x.src):''}</span></div><span class="amt ${x.refund?'in':'out'}">${x.refund?'+':'−'}${money(x.amt).replace('−','')}</span></li>`).join('')}</ul>${pend.length>10?`<p class="small mute">還有 ${pend.length-10} 筆，處理完上面的會再顯示。</p>`:''}`;
   const rec=sortTx(S.tx).slice(0,8);
@@ -1368,6 +1373,7 @@ async function runRecurring(){
  if(recBusy){recAgain=true;return}
  recBusy=true;try{await recurOnce()}finally{recBusy=false}
  if(recAgain){recAgain=false;runRecurring()}
+ autoCard()
 }
 // 自動扣繳範本：[名稱, 支出分類, 分類所屬總類]
 const REC_TPL=[['股票定期定額','定期定額','投資理財'],['App 訂閱','App 訂閱','娛樂'],['影音串流','影音串流','娛樂'],['手機月租','電話網路','居住繳費'],['網路費','電話網路','居住繳費'],['房租','房租','居住繳費'],['保險','保險','醫療保險']];
@@ -1406,12 +1412,56 @@ function pendingInbox(){
  const done=new Set([...S.done.map(d=>d.id),...S.tx.map(t=>t.src).filter(Boolean)]);
  return INBOX.items.filter(x=>!done.has(x.id)&&+x.amt>0&&/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')).sort((a,b)=>b.date.localeCompare(a.date)||String(b.at||'').localeCompare(String(a.at||'')));
 }
+// 帳戶：先比對卡號末四碼，再比對通知來源（Apple Pay 卡名）裡的卡片名稱、帳戶名稱；忽略空白與大小寫
+const nz=s=>String(s||'').replace(/\s+/g,'').toLowerCase();
+function cardAcc(x){const src=nz(x.src);
+ return accs().find(a=>a.last4&&x.card&&a.last4===x.card)||accs().find(a=>src&&a.cardName&&src.includes(nz(a.cardName)))||accs().find(a=>src&&nz(a.name)&&src.includes(nz(a.name)))}
 function confirmInbox(id){
  const x=INBOX.items.find(i=>i.id===id);if(!x)return;
- // 帳戶：先比對卡號末四碼，再比對通知來源（Apple Pay 卡名）裡的卡片名稱、帳戶名稱；忽略空白與大小寫
- const nz=s=>String(s||'').replace(/\s+/g,'').toLowerCase(),src=nz(x.src);
- const a=accs().find(a=>a.last4&&x.card&&a.last4===x.card)||accs().find(a=>src&&a.cardName&&src.includes(nz(a.cardName)))||accs().find(a=>src&&nz(a.name)&&src.includes(nz(a.name)));
- txSheet(null,{kind:x.refund?'in':'out',date:x.date,amt:+x.amt,note:x.merchant||'',acc:a?.id,src:x.id,raw:x.raw||''});
+ txSheet(null,{kind:x.refund?'in':'out',date:x.date,amt:+x.amt,note:x.merchant||'',acc:cardAcc(x)?.id,src:x.id,raw:x.raw||''});
+}
+// 刷卡自動記帳的分類：依店家名稱關鍵字對到分類名稱；'meal' 依收到通知的時間分早餐、午餐、晚餐；都對不到記「其他」
+const CARD_RULES=[
+ [/uber\s*eats|foodpanda|熊貓外送|麥當勞|mcdonald|肯德基|kfc|摩斯|mos\s*burger|漢堡王|subway|鼎泰豐|餐廳|餐館|食堂|小吃|拉麵|壽司|火鍋|便當|牛排|燒肉|麵店|吃到飽/i,'meal'],
+ [/星巴克|starbucks|路易莎|louisa|cama|85度c|五十嵐|50嵐|清心|可不可|迷客夏|茶湯會|麻古|得正|coco都可|飲料|咖啡|cafe|coffee|7-?eleven|7-11|統一超商|全家|familymart|萊爾富|hi-?life|ok超商|ok\s*mart/i,'點心飲料'],
+ [/全聯|pxmart|家樂福|carrefour|好市多|costco|美廉社|寶雅|poya|屈臣氏|watsons|康是美|cosmed|大創|daiso|無印良品|muji|ikea|特力屋|小北百貨/i,'生活雜貨'],
+ [/中油|cpc|台塑石油|台亞|全國加油|加油站/i,'加油'],
+ [/停車|parking|嘟嘟房|俥亭|城市車旅/i,'停車'],
+ [/uber|計程車|台灣大車隊|55688|yoxi|line\s*taxi/i,'計程車'],
+ [/台鐵|臺鐵|高鐵|捷運|metro|悠遊卡|easycard|一卡通|ipass|客運/i,'大眾運輸'],
+ [/netflix|spotify|disney|youtube|kkbox|kktv|friday影音/i,'影音串流'],
+ [/apple\.com\/bill|itunes|app\s*store|google\s*play|icloud/i,'App 訂閱'],
+ [/中華電信|台灣大哥大|遠傳|亞太電信|台灣之星/i,'電話網路'],
+ [/台電|台灣電力|自來水|瓦斯/i,'水電瓦斯'],
+ [/診所|醫院|藥局|牙醫/i,'看診藥品'],
+ [/uniqlo|zara|h&m|服飾/i,'服飾'],
+ [/燦坤|全國電子|順發|apple\s*store|三創/i,'3C 家電'],
+ [/飯店|酒店|hotel|旅行社|airbnb|booking\.com|agoda|航空|airlines|klook|kkday/i,'旅遊'],
+ [/威秀|vieshow|國賓影城|秀泰|影城|ktv|錢櫃|好樂迪/i,'休閒娛樂']];
+function cardCat(x){
+ const m=String(x.merchant||''),r=m&&CARD_RULES.find(([re])=>re.test(m));
+ let n=r?r[1]:'其他';
+ if(n==='meal'){const hr=new Date(x.at||Date.now()).getHours();n=hr<11?'早餐':hr<16?'午餐':'晚餐'}
+ const cs=cats('out');return cs.find(c=>c.name===n)||cs.find(c=>c.name==='其他')||null;
+}
+/* 刷卡通知自動記帳：對到台幣帳戶的支出直接記入並標 auto（首頁請使用者確認）；退款、對不到卡的留在「待確認刷卡」。
+   同一張卡、同一天、同金額已有支出（例：Apple Pay 和銀行簡訊各來一次）就略過。固定 id：兩台裝置同時打開也只會有一筆 */
+let acBusy=false;
+async function autoCard(){
+ if(acBusy||!db||BOOK||!fresh.tx||!fresh.acc||!fresh.cat||!fresh.done)return;
+ const pend=pendingInbox().filter(x=>!x.refund);if(!pend.length)return;
+ acBusy=true;let n=0,d=0;
+ try{
+  const key=(acc,date,amt)=>acc+'|'+date+'|'+(+amt),seen=new Set(S.tx.filter(t=>t.kind==='out').map(t=>key(t.acc,t.date,t.amt)));
+  for(const x of pend.reverse()){
+   const a=cardAcc(x);if(!a||acur(a)!=='TWD')continue;
+   const k=key(a.id,x.date,x.amt);
+   if(seen.has(k)){await put('done',x.id,{at:Date.now(),dup:true});d++;continue}
+   const c=cardCat(x);if(!c)continue;
+   await put('tx','c-'+x.id,{kind:'out',amt:+x.amt,acc:a.id,to:null,cat:c.id,date:x.date,note:x.merchant||'',photos:[],inv:null,src:x.id,auto:true,ts:Date.now()});
+   seen.add(k);n++}
+ }catch(e){toast('刷卡自動記帳失敗：'+errMsg(e))}finally{acBusy=false}
+ if(n||d)toast([n&&`已自動記入 ${n} 筆刷卡，請到首頁確認`,d&&`略過 ${d} 筆重複通知`].filter(Boolean).join('，'));
 }
 
 function debtSheet(d,dir0){
@@ -1945,7 +1995,7 @@ async function pullInbox(){
   if(G.inbox===undefined)G.inbox=await findId(INBOXFILE,null,G.folder);
   if(!G.inbox)G.inbox=await uploadNew(INBOXFILE,new Blob(['{"items":[]}'],{type:'application/json'}),G.folder);
   const j=await(await api(DAPI+'/'+G.inbox+'?alt=media')).json().catch(()=>null);
-  if(Array.isArray(j?.items)){INBOX.items=j.items.filter(x=>x&&typeof x.id==='string');ls('inbox',JSON.stringify(INBOX.items))}
+  if(Array.isArray(j?.items)){INBOX.items=j.items.filter(x=>x&&typeof x.id==='string');ls('inbox',JSON.stringify(INBOX.items));autoCard()}
  }catch(e){if(e.code==='auth')throw e}
 }
 
