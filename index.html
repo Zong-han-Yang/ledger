@@ -99,6 +99,7 @@ section h3 small{font:500 14px var(--font);color:var(--mute)}
 @media(min-width:900px){dialog:has(.cats){width:min(760px,94vw)}.cats{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}.cats>.top,.cats>p{grid-column:1/-1}}.cgh{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:14px;font-weight:700;color:var(--mute)}
 .day{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);padding:16px 4px 6px;font-weight:600}
 .day+.rows{background:var(--card);border-radius:18px;padding:2px 14px;box-shadow:var(--shadow)}
+.lgh{font-size:18px;margin:22px 4px -6px}.lgh:first-child{margin-top:4px}.lgh small{font:500 14px var(--font);color:var(--mute)}
 .tag{font-size:12px;font-weight:700;padding:3px 8px;background:var(--panel);color:var(--mute);white-space:nowrap;border-radius:999px}
 .empty{padding:20px 0;color:var(--mute)}
 .dchk{display:grid;place-items:center;width:44px;height:44px;margin:-6px -4px -6px -10px;flex:none;cursor:pointer}.dchk input{width:24px;height:24px;margin:0;accent-color:var(--acc);cursor:pointer}
@@ -685,8 +686,11 @@ list:{
   let inc=0,out=0;for(const t of list){if(t.debt)continue;if(t.kind==='in')inc+=+t.amt;else if(t.kind==='out')out+=+t.amt}
   $('#l-sum').innerHTML=(sd?`<b>${h(dLabel(sd))}</b> · `:'')+`${list.length} 筆 · 收入 ${money(inc)} · 支出 ${money(out)}`+(sd?' <button type="button" class="btn link" data-all>看整月</button>':'');
   if(!list.length){$('#l-rows').innerHTML=`<p class="empty">${sd?'這天':'這個月'}${q||kf||acc||pj?'沒有符合條件的紀錄':'還沒有紀錄'}。</p>`;return}
-  const days={};for(const t of list)(days[t.date]=days[t.date]||[]).push(t);
-  $('#l-rows').innerHTML=Object.keys(days).map(d=>{const o=days[d].reduce((s,t)=>s+(t.kind==='out'&&!t.debt?+t.amt:0),0);return `<div class="day"><span>${h(dLabel(d))}</span><span class="num">${o?'支出 '+money(o):''}</span></div><ul class="rows">${days[d].map(txRow).join('')}</ul>`}).join('');
+  // 個人收支與應收應付分兩區，各自依日期分組
+  const grp=a=>{const days={};for(const t of a)(days[t.date]=days[t.date]||[]).push(t);
+   return Object.keys(days).map(d=>{const o=days[d].reduce((s,t)=>s+(t.kind==='out'&&!t.debt?+t.amt:0),0);return `<div class="day"><span>${h(dLabel(d))}</span><span class="num">${o?'支出 '+money(o):''}</span></div><ul class="rows">${days[d].map(txRow).join('')}</ul>`}).join('')};
+  const sec=(t,a)=>a.length?`<h3 class="lgh">${t} <small>${a.length} 筆</small></h3>${grp(a)}`:'';
+  $('#l-rows').innerHTML=sec('個人收支',list.filter(t=>!t.debt))+sec('應收應付',list.filter(t=>t.debt));
  }
 },
 proj:{
