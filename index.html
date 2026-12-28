@@ -631,7 +631,7 @@ home:{
    <div class="figs"><div><span>收入</span><b class="in">${money(st.inc)}</b></div><div><span>支出</span><b class="out">${money(st.out)}</b></div>${bud?`<div><span>結餘</span><b>${money(bal)}</b></div>`:`<div><span>儲蓄率</span><b>${st.inc>0?Math.round(bal/st.inc*100)+'%':'—'}</b></div>`}</div>${budHtml}
    ${steps.some(x=>!x[0])?`<div class="note start"><b>開始使用（${steps.filter(x=>x[0]).length} / ${steps.length}）</b><ol>${steps.map(([d,t])=>`<li${d?' class="done"':''}>${t}${d?'<span class="sr">（已完成）</span>':''}</li>`).join('')}</ol></div>`:''}`;
   const ck=sortTx(S.tx.filter(t=>t.auto)),hc=$('#h-chk');hc.hidden=!ck.length;
-  if(ck.length)hc.innerHTML=`<h3>自動記帳，請確認 <small>${ck.length} 筆 <button type="button" class="btn ghost sm" data-ckall>都正確</button></small></h3><p class="small mute" style="margin:0 0 4px">刷卡通知自動記入的。分類或金額不對就點進去改，改完按儲存；都對就按「都正確」。</p><ul class="rows">${ck.map(txRow).join('')}</ul>`;
+  if(ck.length)hc.innerHTML=`<h3>自動記帳，請確認 <small>${ck.length} 筆 <button type="button" class="btn ghost sm" data-ckall>都正確</button></small></h3><p class="small mute" style="margin:0 0 4px">刷卡通知、信用卡繳款自動記入的。分類或金額不對就點進去改，改完按儲存；都對就按「都正確」。</p><ul class="rows">${ck.map(txRow).join('')}</ul>`;
   const pend=pendingInbox(),ib=$('#h-inbox');ib.hidden=!pend.length;
   if(pend.length)ib.innerHTML=`<h3>待確認刷卡 <small>${pend.length} 筆</small></h3><p class="small mute" style="margin:0 0 4px">來自刷卡通知，點一下選分類後記入，或略過。</p><ul class="rows">${pend.slice(0,10).map(x=>`<li class="tap" data-ib="${h(x.id)}" tabindex="0" role="button">${xIco('card')}<div class="grow"><b>${h(x.merchant||'（未列店家）')}${x.refund?' <small class="tag">退款</small>':''}</b><span>${h(dLabel(x.date))}${x.card?' · 卡號末四碼 '+h(x.card):''}${x.src?' · '+h(x.src):''}</span></div><span class="amt ${x.refund?'in':'out'}">${x.refund?'+':'−'}${money(x.amt).replace('−','')}</span></li>`).join('')}</ul>${pend.length>10?`<p class="small mute">還有 ${pend.length-10} 筆，處理完上面的會再顯示。</p>`:''}`;
   const rec=sortTx(S.tx).slice(0,8);
@@ -1221,7 +1221,8 @@ function accSheet(a){
  <label class="fld" id="w-l4"><span>卡號末四碼（可不填）</span><input id="f-l4" inputmode="numeric" maxlength="4" value="${h(a?.last4||'')}" placeholder="1234"></label>
  <p class="hint" id="h-l4">刷卡通知裡的末四碼跟這裡一樣時，會自動選這張卡。</p>
  <div class="row2" id="w-bill"><label class="fld"><span>結帳日（每月幾號）</span><input id="f-close" inputmode="numeric" maxlength="2" value="${+a?.close||''}" placeholder="例：5"></label><label class="fld"><span>繳款日（每月幾號）</span><input id="f-pay" inputmode="numeric" maxlength="2" value="${+a?.payday||''}" placeholder="例：20"></label></div>
- <p class="hint" id="h-bill">填了會在總覽顯示本期應繳金額與繳款日；繳卡費請用「轉帳」從銀行轉到這張卡。</p>
+ <label class="fld" id="w-payacc"><span>自動繳款帳戶</span><select id="f-payacc"><option value="">不自動繳款</option>${accs(true).filter(x=>x.type!=='card'&&acur(x)==='TWD'&&(!x.hidden||x.id===a?.payAcc)).map(x=>opt(x.id,x.name,a?.payAcc||'')).join('')}</select></label>
+ <p class="hint" id="h-bill">填了結帳日、繳款日會在總覽顯示本期應繳金額。選了自動繳款帳戶，到繳款日會自動記一筆從該帳戶轉到這張卡的繳款（金額＝本期應繳），首頁請你確認；沒選就自己用「轉帳」記。</p>
  ${a?`<label class="chk"><input type="checkbox" id="f-hide"${a.hidden?' checked':''}><span>停用（記帳時不顯示，舊紀錄保留）</span></label>`:''}`;
  const f=openSheet(a?'編輯帳戶':'新增帳戶',body,async()=>{
   const name=$('#f-name').value.trim();if(!name)return '請輸入名稱';
@@ -1232,10 +1233,13 @@ function accSheet(a){
   const dd=s=>{const v=$(s).value.trim();return v===''?0:/^\d{1,2}$/.test(v)&&+v>=1&&+v<=31?+v:NaN};
   const close=ty==='card'?dd('#f-close'):0,payday=ty==='card'?dd('#f-pay'):0;
   if(isNaN(close))return ['結帳日請填 1～31','#f-close'];if(isNaN(payday))return ['繳款日請填 1～31','#f-pay'];
-  await put('acc',a?.id,{name,type:ty,init,last4:last4||null,cardName:cardName||null,close:close||null,payday:payday||null,cur:cur==='TWD'?null:cur,o:a?.o??Date.now(),hidden:!!$('#f-hide')?.checked});toast('帳戶已儲存');
+  const payAcc=ty==='card'&&$('#f-payacc').value||null;if(payAcc&&(!close||!payday))return ['自動繳款要先填結帳日和繳款日','#f-payacc'];
+  // payFrom：開啟自動繳款那天，之前的帳單不補記
+  const payFrom=payAcc?(payAcc===a?.payAcc&&a?.payFrom||today()):null;
+  await put('acc',a?.id,{name,type:ty,init,last4:last4||null,cardName:cardName||null,close:close||null,payday:payday||null,payAcc,payFrom,cur:cur==='TWD'?null:cur,o:a?.o??Date.now(),hidden:!!$('#f-hide')?.checked});toast('帳戶已儲存');
  },a?'<button type="button" class="btn ghost danger" id="f-del">刪除</button> <button type="button" class="btn ghost" id="f-rc">對帳</button>':'');
  if(a)$('#f-rc').onclick=()=>{dlg.close();setTimeout(()=>rcSheet(a),0)};
- const sync=()=>{const c=$('#f-type').value==='card';$('#w-cname').hidden=$('#w-l4').hidden=$('#h-l4').hidden=$('#w-bill').hidden=$('#h-bill').hidden=!c;$('#l-init').textContent=c?'起始未繳卡費':'起始餘額';$('#h-init').textContent=c?'開始記帳那天這張卡已刷但還沒繳的金額，沒有就填 0。':'開始記帳那天這個帳戶裡的錢。'};
+ const sync=()=>{const c=$('#f-type').value==='card';$('#w-cname').hidden=$('#w-l4').hidden=$('#h-l4').hidden=$('#w-bill').hidden=$('#h-bill').hidden=$('#w-payacc').hidden=!c;$('#l-init').textContent=c?'起始未繳卡費':'起始餘額';$('#h-init').textContent=c?'開始記帳那天這張卡已刷但還沒繳的金額，沒有就填 0。':'開始記帳那天這個帳戶裡的錢。'};
  $('#f-type').onchange=sync;sync();
  if(a)$('#f-del').onclick=()=>{if([...S.tx,...S.trade].some(t=>t.acc===a.id||t.to===a.id)){$('#serr').textContent='已有紀錄使用這個帳戶，不能刪除；可改勾「停用」。';return}dlg.close();removeWithUndo('acc',a,'帳戶')};
 }
@@ -1377,7 +1381,7 @@ async function runRecurring(){
  if(recBusy){recAgain=true;return}
  recBusy=true;try{await recurOnce()}finally{recBusy=false}
  if(recAgain){recAgain=false;runRecurring()}
- autoCard()
+ autoCard();autoPay()
 }
 // 自動扣繳範本：[名稱, 支出分類, 分類所屬總類]
 const REC_TPL=[['股票定期定額','定期定額','投資理財'],['App 訂閱','App 訂閱','娛樂'],['影音串流','影音串流','娛樂'],['手機月租','電話網路','居住繳費'],['網路費','電話網路','居住繳費'],['房租','房租','居住繳費'],['保險','保險','醫療保險']];
@@ -1468,6 +1472,27 @@ async function autoCard(){
    seen.add(k);n++}
  }catch(e){toast('刷卡自動記帳失敗：'+errMsg(e))}finally{acBusy=false}
  if(n||d)toast([n&&`已自動記入 ${n} 筆刷卡，請到首頁確認`,d&&`略過 ${d} 筆重複或自動扣繳的通知`].filter(Boolean).join('，'));
+}
+// 信用卡自動繳款：繳款日到了、本期還沒繳清，從指定帳戶轉帳到卡；done 記號讓刪掉的不會再生出來
+let apBusy=false;
+async function autoPay(){
+ if(apBusy||!db||BOOK||!fresh.tx||!fresh.acc||!fresh.done)return;
+ const td=today(),mark=new Set([...S.done.map(x=>x.id),...S.tx.map(t=>t.id)]),jobs=[];
+ for(const a of accs()){
+  if(a.type!=='card'||!a.payAcc||!a.payFrom||!find('acc',a.payAcc))continue;
+  const cur=cardBill(a,td);if(!cur)continue;
+  const p=new Date(cur.close+'T00:00');p.setDate(p.getDate()-1);
+  const prev=cardBill(a,p.getFullYear()+'-'+pad(p.getMonth()+1)+'-'+pad(p.getDate()));
+  for(const b of[prev,cur]){const id='p-'+a.id+'-'+b.close;
+   if(b.due&&b.due<=td&&b.due>=a.payFrom&&b.left>0&&!mark.has(id)){mark.add(id);jobs.push([id,a,b])}}
+ }
+ if(!jobs.length)return;
+ apBusy=true;let n=0;
+ try{for(const[id,a,b]of jobs){
+  await put('tx',id,{kind:'xfer',amt:b.left,acc:a.payAcc,to:a.id,cat:null,cur:null,famt:null,rate:null,tamt:null,date:b.due,note:'信用卡自動繳款',photos:[],inv:null,auto:true,ts:Date.now()});
+  await put('done',id,{at:Date.now(),pay:true});n++}
+ }catch(e){toast('信用卡自動繳款失敗：'+errMsg(e))}finally{apBusy=false}
+ if(n)toast(`已自動記入 ${n} 筆信用卡繳款，請到首頁確認`);
 }
 
 function debtSheet(d,dir0){
